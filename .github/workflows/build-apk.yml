@@ -1,60 +1,65 @@
-name: Build dsh-go APK
-
+# 手机改代码 → push → 云端出 APK（复刻 mofayuedu 那套流程）
+# dsh-go 需要额外的 NDK + cmake：app 依赖 package:jni，会触发 C++ 编译。
+name: build-apk
 on:
-  workflow_dispatch:
-    inputs:
-      ref:
-        description: '要构建的分支或 tag'
-        required: false
-        default: 'main'
   push:
-    tags: ['v*']
+    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
-  apk:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref || github.ref }}
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: '3.51.0'
           cache: true
 
       - name: Android SDK 组件
         run: |
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;28.2.13676358"
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" \
+                     "cmake;3.22.1" "ndk;28.2.13676358"
 
-      - name: Dart 依赖
+      - name: deps
         working-directory: app
         run: flutter pub get
 
-      - name: 静态检查（可选，失败不阻断）
+      - name: analyze
         working-directory: app
         continue-on-error: true
         run: flutter analyze
 
-      - name: 构建 release APK
+      - name: build apk (arm64)
         working-directory: app
         run: |
           flutter build apk --release --target-platform android-arm64 \
+            --split-debug-info=build/symbols \
             --android-skip-build-dependency-validation
 
-      - name: 上传产物
-        uses: actions/upload-artifact@v4
+      - name: rename + hash
+        run: |
+          V=$(grep '^version:' app/pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
+          mkdir -p out
+          cp app/build/app/outputs/flutter-apk/app-release.apk "out/dsh-go-v${V}-arm64.apk"
+          sha256sum out/*.apk
+
+      - uses: actions/upload-artifact@v4
         with:
           name: dsh-go-apk
-          path: app/build/app/outputs/flutter-apk/*.apk
-          if-no-files-found: error
+          path: out/*.apk
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: symbols
+          path: app/build/symbols
+          retention-days: 30
