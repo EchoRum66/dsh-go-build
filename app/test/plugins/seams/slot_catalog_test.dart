@@ -94,7 +94,9 @@ void main() {
       expect(seatPolicyOf(key).islands, {IslandForm.page});
       expect(Slots.seated, contains(key));
     }
-    expect(seatPolicyOf('not.a.slot'), SeatPolicy.other);
+    // 免声明：目录里没有的 slot 照样能建岛（page / panel / overlay 都开）。
+    expect(seatPolicyOf('not.a.slot'), SeatPolicy.generic);
+    expect(seatPolicyOf('not.a.slot').islands, {IslandForm.page, IslandForm.panel, IslandForm.overlay});
   });
 
   test('island forms per §3 and §6.2', () {

@@ -26,6 +26,11 @@ abstract final class IslandBudgetRules {
   static const twoIslandsFromGb = 5.5;
   static const threeIslandsFromGb = 9.5;
 
+  /// 同时在世的岛最多几个。页面上一口气出现十几个 slot 时（免声明的通用
+  /// 配方会带来这种页面），超出的一律不打开：它们回落到「在 DSH Web 打开」，
+  /// 内存与渲染进程都不再多付一份。
+  static const hardMaxLive = 3;
+
   /// An island off screen stays warm this long (back and forth between a
   /// page and its island costs no reload).
   static const hiddenGrace = Duration(seconds: 30);
@@ -51,14 +56,19 @@ abstract final class IslandBudgetRules {
 }
 
 /// How many islands may live at once on [device]. [islandMb] is what each
-/// island past the first adds.
+/// island past the first adds. Never more than [IslandBudgetRules.hardMaxLive].
 int maxLiveIslands(IslandDevice device, {int islandMb = IslandBudgetRules.extraIslandMb}) {
-  if (device.lowRam || device.totalMem <= 0) return 1;
-  if (islandMb > IslandBudgetRules.singleIslandAboveMb) return 1;
-  final gb = device.totalMem / (1024 * 1024 * 1024);
-  if (gb >= IslandBudgetRules.threeIslandsFromGb) return 3;
-  if (gb >= IslandBudgetRules.twoIslandsFromGb) return 2;
-  return 1;
+  int byMemory() {
+    if (device.lowRam || device.totalMem <= 0) return 1;
+    if (islandMb > IslandBudgetRules.singleIslandAboveMb) return 1;
+    final gb = device.totalMem / (1024 * 1024 * 1024);
+    if (gb >= IslandBudgetRules.threeIslandsFromGb) return 3;
+    if (gb >= IslandBudgetRules.twoIslandsFromGb) return 2;
+    return 1;
+  }
+
+  final max = byMemory();
+  return max > IslandBudgetRules.hardMaxLive ? IslandBudgetRules.hardMaxLive : max;
 }
 
 /// One live island, as the policy sees it.

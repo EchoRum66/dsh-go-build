@@ -159,7 +159,39 @@ class IslandRecipeBook {
   final Set<String> officialRightbar;
   final Map<String, IslandRecipe> slots;
 
-  IslandRecipe? recipeFor(String slot) => slots[slot];
+  /// The recipe for [slot]: the book's own, else the general one. 免声明：
+  /// recipes.json 没写的 slot 也能建岛，写了的一律以它为准（覆写）。
+  IslandRecipe? recipeFor(String slot) => slots[slot] ?? genericRecipeFor(slot);
+
+  /// 没有配方的 slot 用这一份：留在原地（`open: none`，island.js 直接按
+  /// `data-slot` 在当前页面里找），形式按 slot 名字猜——带 overlay 的是浮层，
+  /// 带 input / composer / action / header / dock / row / item 的是跟在这些
+  /// 位置旁边的面板，其余按整页（也允许面板形式）试。
+  static IslandRecipe genericRecipeFor(String slot) {
+    final name = slot.toLowerCase();
+    if (name.contains('overlay')) {
+      return const IslandRecipe(
+        forms: {IslandForm.overlay},
+        open: 'none',
+        stretch: IslandStretch.none,
+        padX: 0,
+        padY: 0,
+      );
+    }
+    final near =
+        name.contains('input') ||
+        name.contains('composer') ||
+        name.contains('action') ||
+        name.contains('header') ||
+        name.contains('dock') ||
+        name.contains('row') ||
+        name.contains('item');
+    return IslandRecipe(
+      forms: near ? const {IslandForm.panel} : const {IslandForm.page, IslandForm.panel},
+      open: 'none',
+      stretch: near ? IslandStretch.parent : IslandStretch.scroller,
+    );
+  }
 
   /// This book with [extra] recipes on top (the PoC's test slots).
   IslandRecipeBook withSlots(Map<String, IslandRecipe> extra) => IslandRecipeBook(
@@ -184,7 +216,7 @@ class IslandRecipeBook {
   /// (zh and en), used where the official client has no ids on screen.
   Map<String, Object?>? targetFor(IslandSpec spec, {List<String> labels = const []}) {
     if (spec.form == IslandForm.probe) return const {};
-    final recipe = slots[spec.slot];
+    final recipe = recipeFor(spec.slot);
     if (recipe == null || !recipe.forms.contains(spec.form)) return null;
     final session = spec.sessionId;
     if (recipe.session && (session == null || session.isEmpty)) return null;

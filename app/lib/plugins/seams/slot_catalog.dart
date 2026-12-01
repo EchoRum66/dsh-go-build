@@ -122,6 +122,15 @@ class SeatPolicy {
   static const p2Native = SeatPolicy(priority: SeatPriority.p2, webLink: false);
   static const message = SeatPolicy(priority: SeatPriority.message);
   static const other = SeatPolicy(priority: SeatPriority.other);
+
+  /// 目录里没写的 slot（新版本 DSH 新加的、第三方自己起的名字）：照样可以
+  /// 建岛，page / panel / overlay 三种形式都开。没有官方 ID，也不需要遮挡
+  /// 官方条目——能不能真拿到内容交给 island.js 与 recipes.json 的通用配方。
+  static const generic = SeatPolicy(
+    priority: SeatPriority.p2,
+    islands: {IslandForm.page, IslandForm.panel, IslandForm.overlay},
+  );
+
   static const never = SeatPolicy(priority: SeatPriority.never, webLink: false);
 }
 
@@ -230,8 +239,8 @@ abstract final class Slots {
 /// The slot, or null for one this table does not know (a newer DSH).
 SlotInfo? slotInfo(String key) => slotCatalog[key];
 
-/// The policy for [key]; unknown slots get [SeatPolicy.other].
-SeatPolicy seatPolicyOf(String key) => slotCatalog[key]?.policy ?? SeatPolicy.other;
+/// The policy for [key]; unknown slots get [SeatPolicy.generic]（免声明）.
+SeatPolicy seatPolicyOf(String key) => slotCatalog[key]?.policy ?? SeatPolicy.generic;
 
 /// Every slot of [slotCatalogRelease] plus the app's own surfaces.
 const Map<String, SlotInfo> slotCatalog = {

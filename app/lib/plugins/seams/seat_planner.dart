@@ -142,7 +142,8 @@ class SlotAdapterRegistry {
     SeatInventory inventory = SeatInventory.empty,
   }) {
     final info = slotInfo(slot);
-    final policy = info?.policy ?? SeatPolicy.other;
+    // 目录里没有的 slot 也能建岛（SeatPolicy.generic，免声明）。
+    final policy = info?.policy ?? SeatPolicy.generic;
     if (!policy.seatable) return const [];
 
     final seen = <(String, String)>{};
