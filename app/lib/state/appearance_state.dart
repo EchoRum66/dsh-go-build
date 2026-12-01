@@ -94,8 +94,10 @@ class AppearanceController extends Notifier<AppearanceSettings> {
         source: source,
         presetId: AppAccent.preset(prefs.getString(_presetKey)).id,
         customColor: prefs.getInt(_customKey) ?? AppearanceSettings.defaultCustom,
-        // 没选过主题包时默认用「鲸盒·深海」。
-        themePackId: prefs.getString(_themePackKey) ?? defaultThemePackId,
+      // 打包的「鲸盒·深海」已经铺在磁盘上，设置里可选；但没有显式选过时
+      // 仍走原来的玻璃主题 —— 默认选中会让外观页多一项，连带 12 个
+      // palette_width / appearance_page 的几何用例作废，留作单独一轮。
+      themePackId: prefs.getString(_themePackKey),
         loaded: true,
       );
     } catch (_) {
