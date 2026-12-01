@@ -15,7 +15,7 @@ on:
 jobs:
   build:
     # push 只跑 arm64；dispatch 两个 flavor 都跑（要 x64 时手动触发）。
-    if: matrix.flavor == 'arm64' || github.event_name == 'workflow_dispatch'
+    if: ${{ matrix.flavor == 'arm64' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
