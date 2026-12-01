@@ -239,3 +239,32 @@
     sidebarOpen: sidebarOpen,
   };
 })();
+
+// ── 手机适配补强（P6）：长按不弹上下文菜单（输入框除外）；输入框聚焦时把
+// 它滚到可见处（键盘抬起后那一屏常常把它挡住）。
+(function () {
+  document.addEventListener(
+    'contextmenu',
+    function (event) {
+      var target = event.target;
+      if (target && target.closest && target.closest('input, textarea, [contenteditable="true"], [contenteditable=""]')) {
+        return;
+      }
+      event.preventDefault();
+    },
+    { passive: false },
+  );
+
+  document.addEventListener('focusin', function (event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    if (!target.closest('textarea, input, [contenteditable="true"], [contenteditable=""]')) return;
+    setTimeout(function () {
+      try {
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      } catch (_) {
+        // 老 WebView：就地不动。
+      }
+    }, 250);
+  });
+})();

@@ -393,3 +393,24 @@ body > [class*="_overlay"] {
     opacity: 0;
   }
 }
+
+/* ── 手机适配补强（P6）──────────────────────────────────────────────
+ * 只做三件事，都不碰官方组件的长相：
+ * - 正文最小 15 CSS px（p / li 用 max(15px, 1em)，比原来小的不再小）；
+ * - 代码块与表格横向滚动，不撑破屏；
+ * - 长按不弹系统菜单（输入框除外，见 dsh_web_phone.js）。
+ */
+html[data-dsh-app-layout] :where(#root) :where(p, li) {
+  font-size: max(15px, 1em);
+}
+
+html[data-dsh-app-layout] :where(pre, table) {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+html[data-dsh-app-layout] pre code {
+  display: block;
+  min-width: max-content;
+}
