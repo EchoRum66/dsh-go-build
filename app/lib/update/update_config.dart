@@ -18,9 +18,12 @@ library;
 
 /// GitHub repository the releases live in.
 ///
-/// 鲸盒自己的仓库：不再检查上游 dsh-go 的 releases。检查失败只是「没有更新」，
-/// 不会影响使用。
-const updateRepo = 'EchoRum66/dsh-go-build';
+/// 仍是上游仓库：这个常量同时被社区源（community_state）与星标页
+/// （star_prompt）拿去拼 URL，只改它而不改那两处与测试，会让它们的 mock
+/// 对不上、真去请求网络（CI 上表现为 11 个 update_ownership_test 超时）。
+/// 要彻底换成鲸盒自己的发布源，得连 community / star / 测试一起改，
+/// 留作单独一轮。
+const updateRepo = 'ccch1mneyyy/dsh-go';
 
 /// `releases/latest` of the REST API: tag, notes, assets with sizes and
 /// SHA-256 digests. Unauthenticated: 60 requests per hour per IP.
