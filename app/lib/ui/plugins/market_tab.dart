@@ -182,9 +182,15 @@ class _MarketSliverState extends ConsumerState<MarketSliver> {
       },
     );
 
+    final featured = [
+      for (final entry in catalog.value?.entries ?? const <MarketEntry>[])
+        if (entry.featured) entry,
+    ].take(6).toList();
     return SliverMainAxisGroup(
       slivers: [
         SliverToBoxAdapter(child: searchField),
+        // 顶部 banner：精选的几个（featured），横滑。
+        if (!searching && featured.isNotEmpty) SliverToBoxAdapter(child: _FeaturedBanner(entries: featured)),
         ...section(MarketSection.official, l10n.marketSectionOfficial),
         ...section(MarketSection.adapted, l10n.marketSectionAdapted),
         SliverToBoxAdapter(child: _SectionTitle(l10n.marketSectionAll)),
@@ -194,33 +200,21 @@ class _MarketSliverState extends ConsumerState<MarketSliver> {
     );
   }
 
-  /// One card in segments, so rows stay lazily built.
-  static Widget _cards(List<MarketEntry> entries) => SliverList.builder(
-    itemCount: entries.length,
-    itemBuilder: (context, i) {
-      final first = i == 0;
-      final last = i == entries.length - 1;
-      return FadeSlideIn(
-        index: i,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Material(
-            color: DshSurfaces.of(context).card.fill,
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.vertical(
-                top: first ? AppShape.radiusLg.topLeft : Radius.zero,
-                bottom: last ? AppShape.radiusLg.bottomLeft : Radius.zero,
-              ),
-            ),
-            child: Padding(
-              padding: EdgeInsets.only(top: first ? 4 : 0, bottom: last ? 4 : 0),
-              child: MarketCard(key: ValueKey(entries[i].name), entry: entries[i]),
-            ),
-          ),
-        ),
-      );
-    },
+  /// 双列卡片（原生排版，P5）：每张一个插件，头像 / 名称 / 作者 + 一句话 /
+  /// 安装状态，懒建。
+  static Widget _cards(List<MarketEntry> entries) => SliverPadding(
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    sliver: SliverGrid.builder(
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        mainAxisExtent: MarketCard.height,
+      ),
+      itemCount: entries.length,
+      itemBuilder: (context, i) =>
+          FadeSlideIn(index: i, child: MarketCard(key: ValueKey(entries[i].name), entry: entries[i])),
+    ),
   );
 }
 
@@ -326,16 +320,89 @@ class _CategoryChip extends StatelessWidget {
   );
 }
 
-/// One market entry, app-store style: icon · name / author · one line ·
-/// the 获取 capsule, inside the lazily built segmented card.
+/// 顶部 banner：精选插件横滑，一张 260 宽，图标 + 名称 + 一句话。
+class _FeaturedBanner extends StatelessWidget {
+  const _FeaturedBanner({required this.entries});
+
+  final List<MarketEntry> entries;
+
+  static const _height = 128.0;
+  static const _width = 260.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = Localizations.localeOf(context).languageCode;
+    final theme = Theme.of(context);
+    return SizedBox(
+      height: _height,
+      child: ListView.separated(
+        key: const ValueKey('market-featured'),
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        itemCount: entries.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (context, i) {
+          final entry = entries[i];
+          final title = entry.title(locale);
+          final line = entry.summary(locale) ?? '';
+          return SizedBox(
+            width: _width,
+            child: Material(
+              color: DshSurfaces.of(context).card.fill,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(AppShape.radiusLg.topLeft.x)),
+              child: InkWell(
+                onTap: () => unawaited(showMarketPluginSheet(context, entry)),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      PluginAvatar(name: entry.name, title: title, icon: entry.plugin.icon),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: pluginRowTitle(context)),
+                            const SizedBox(height: 4),
+                            Expanded(
+                              child: Text(
+                                line,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// 市场里的一张卡片（原生排版 P5）：双列，头像 / 名称 / 作者 + 一句话 /
+/// 安装状态。点开详情（plugin_detail_sheet.dart）。
 class MarketCard extends ConsumerWidget {
   const MarketCard({super.key, required this.entry});
 
   final MarketEntry entry;
 
+  /// 一格的高度；双列网格按它排版。
+  static const height = 176.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final theme = Theme.of(context);
     final colors = DshColors.of(context);
     final locale = Localizations.localeOf(context).languageCode;
     final plugin = entry.plugin;
@@ -351,59 +418,58 @@ class MarketCard extends ConsumerWidget {
       if (entry.featured) PluginBadge(l10n.pluginsFeatured, tone: PluginBadgeTone.featured),
     ];
     void open() => unawaited(showMarketPluginSheet(context, entry));
-
-    // Official cards carry two labels, which need their own wrapping line
-    // so translated labels never squeeze out the plugin's name.
-    if (entry.listing != null) {
-      return InkWell(
+    return Material(
+      color: DshSurfaces.of(context).card.fill,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(AppShape.radiusLg.topLeft.x)),
+      child: InkWell(
         onTap: open,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
+          padding: const EdgeInsets.all(12),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              PluginAvatar(name: plugin.name, title: title, icon: plugin.icon),
-              const SizedBox(width: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  PluginAvatar(name: plugin.name, title: title, icon: plugin.icon),
+                  const Spacer(),
+                  PluginInstallButton(status: status, job: job, onPressed: open),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: pluginRowTitle(context)),
+              const SizedBox(height: 2),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: pluginRowTitle(context)),
-                    if (line.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        line,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: failed != null ? colors.danger : colors.textTertiary),
-                      ),
-                    ],
-                    if (badges.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Wrap(spacing: 4, runSpacing: 4, children: badges),
-                    ],
-                  ],
+                child: Text(
+                  line,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: failed != null ? colors.danger : colors.textTertiary,
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
-              PluginInstallButton(status: status, job: job, onPressed: open),
+              if (badges.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: SizedBox(
+                    height: 18,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        for (final (i, badge) in badges.indexed) ...[
+                          if (i > 0) const SizedBox(width: 4),
+                          badge,
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
-      );
-    }
-
-    return ListPageRow(
-      leading: PluginAvatar(name: plugin.name, title: title, icon: plugin.icon),
-      leadingWidth: 40,
-      title: title,
-      titleStyle: pluginRowTitle(context),
-      badge: badges.isEmpty ? null : Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: badges),
-      subtitle: line.isEmpty ? null : line,
-      subtitleColor: failed != null ? colors.danger : null,
-      trailing: PluginInstallButton(status: status, job: job, onPressed: open),
-      onTap: open,
+      ),
     );
   }
 }
