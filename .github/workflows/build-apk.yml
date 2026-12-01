@@ -6,155 +6,162 @@
 # - runtime 只构建一次：actions/cache/restore 命中就直接用，未命中才跑脚本，
 #   紧接着 save（在编译 APK 之前，后面失败也留得住）。
 # - 日常 push 只出 arm64；需要模拟器时手动 workflow_dispatch，两边一起出。
+#   （job 级 if 里不能引用 matrix —— 那会让整份文件解析失败，所以拆成两个 job，
+#    步骤用 YAML 锚点复用，flavor / ABI 走 job 的 env。）
 name: build-apk
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
 
+x-steps: &steps
+  - uses: actions/checkout@v4
+
+  - uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: '21'
+
+  - uses: actions/setup-node@v4
+    with:
+      node-version: '22'
+
+  - uses: subosito/flutter-action@v2
+    with:
+      channel: stable
+      cache: true
+
+  - name: 释放磁盘空间
+    run: |
+      sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost \
+                  /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/system-images \
+                  "$AGENT_TOOLSDIRECTORY/CodeQL" 2>/dev/null || true
+      sudo docker image prune -af 2>/dev/null || true
+      df -h /
+
+  - name: Android SDK 组件
+    run: |
+      set -euo pipefail
+      SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+      SM="$(command -v sdkmanager || true)"
+      if [ -z "$SM" ]; then
+        for cand in "$SDK/cmdline-tools/latest/bin/sdkmanager" \
+                    "$SDK/cmdline-tools/bin/sdkmanager" \
+                    "$SDK/tools/bin/sdkmanager"; do
+          [ -x "$cand" ] && SM="$cand" && break
+        done
+      fi
+      echo "ANDROID_SDK_ROOT=$SDK"
+      echo "sdkmanager=$SM"
+      [ -n "$SM" ] || { echo "找不到 sdkmanager"; ls "$SDK" || true; exit 1; }
+      yes | "$SM" --licenses > /dev/null 2>&1 || true
+      "$SM" "platform-tools" "platforms;android-36" "build-tools;36.0.0" \
+            "cmake;3.22.1" "ndk;28.2.13676358"
+      echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+      echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+
+  - name: Dart 依赖
+    working-directory: app
+    run: flutter pub get
+
+  # ── Linux runtime：恢复 → 未命中才构建 → 立刻保存 ────────────────────
+  # 这套 rootfs 只跟 pins / locks 有关，跟 App 代码无关：构建一次，之后每次
+  # 出包都命中，额度才够用。
+  - name: 恢复 Linux runtime（rootfs + proot）
+    id: runtime-cache
+    uses: actions/cache/restore@v4
+    with:
+      path: runtime/out
+      key: dshgo-runtime-${{ env.ABI }}-${{ hashFiles('runtime/patches/pins.json', 'runtime/locks/**') }}
+      restore-keys: |
+        dshgo-runtime-${{ env.ABI }}-
+
+  - name: 构建 Linux runtime（缓存未命中才跑）
+    if: ${{ steps.runtime-cache.outputs.cache-hit != 'true' }}
+    env:
+      COMPRESS: xz
+      # 脚本里的清华镜像在 runner 上会连接超时（curl 28）；换官方源，
+      # 下载物仍按脚本内 PIN 表的 sha256 校验。
+      UBUNTU_MIRROR: https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release
+    run: |
+      set -euo pipefail
+      bash runtime/build-runtime.sh "$ABI"
+      ls -lh "runtime/out/$ABI/assets/runtime/" || true
+      df -h /
+
+  - name: 保存 Linux runtime（编译 APK 之前）
+    if: ${{ steps.runtime-cache.outputs.cache-hit != 'true' }}
+    uses: actions/cache/save@v4
+    with:
+      path: runtime/out
+      key: ${{ steps.runtime-cache.outputs.cache-primary-key }}
+
+  - name: 缓存 Gradle
+    uses: actions/cache@v4
+    with:
+      path: |
+        ~/.gradle/caches
+        ~/.gradle/wrapper
+      key: dshgo-gradle-${{ env.FLAVOR }}-${{ runner.os }}-${{ hashFiles('app/pubspec.lock', 'app/android/**/*.gradle*') }}
+      restore-keys: |
+        dshgo-gradle-${{ env.FLAVOR }}-${{ runner.os }}-
+        dshgo-gradle-${{ runner.os }}-
+
+  - name: 构建 APK（侧载版，与官方包并存）
+    run: |
+      set -euo pipefail
+      export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/28.2.13676358"
+      export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+      ls "$ANDROID_NDK_HOME" | head -3
+      bash tooling/build-apk.sh --side --no-companion -f "$FLAVOR" -- --android-skip-build-dependency-validation
+      ls -lh app/build/app/outputs/flutter-apk/
+
+  - name: 收集产物
+    run: |
+      set -euo pipefail
+      V=$(grep '^version:' app/pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
+      mkdir -p out
+      cp "app/build/app/outputs/flutter-apk/app-$FLAVOR-release.apk" out/ 2>/dev/null || \
+        cp app/build/app/outputs/flutter-apk/*.apk out/
+      for f in out/*.apk; do
+        [ -e "$f" ] || continue
+        case "$f" in
+          *"$FLAVOR"*) : ;;
+          *) mv "$f" "out/dsh-go-v${V}-$FLAVOR-side.apk" ;;
+        esac
+      done
+      ls -lh out
+      sha256sum out/*.apk
+
+  - uses: actions/upload-artifact@v4
+    with:
+      name: dsh-go-apk-${{ env.FLAVOR }}
+      path: out/*.apk
+      retention-days: 30
+
+  - uses: actions/upload-artifact@v4
+    if: always()
+    with:
+      name: symbols-${{ env.FLAVOR }}
+      path: app/build/symbols
+      retention-days: 14
+      if-no-files-found: ignore
+
 jobs:
-  build:
-    # push 只跑 arm64；dispatch 两个 flavor 都跑（要 x64 时手动触发）。
-    if: ${{ matrix.flavor == 'arm64' || github.event_name == 'workflow_dispatch' }}
+  arm64:
     runs-on: ubuntu-latest
     timeout-minutes: 150
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - flavor: arm64
-            abi: arm64-v8a
-          - flavor: x64
-            abi: x86_64
-    steps:
-      - uses: actions/checkout@v4
+    env:
+      FLAVOR: arm64
+      ABI: arm64-v8a
+    steps: *steps
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - name: 释放磁盘空间
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost \
-                      /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/system-images \
-                      "$AGENT_TOOLSDIRECTORY/CodeQL" 2>/dev/null || true
-          sudo docker image prune -af 2>/dev/null || true
-          df -h /
-
-      - name: Android SDK 组件
-        run: |
-          set -euo pipefail
-          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          SM="$(command -v sdkmanager || true)"
-          if [ -z "$SM" ]; then
-            for cand in "$SDK/cmdline-tools/latest/bin/sdkmanager" \
-                        "$SDK/cmdline-tools/bin/sdkmanager" \
-                        "$SDK/tools/bin/sdkmanager"; do
-              [ -x "$cand" ] && SM="$cand" && break
-            done
-          fi
-          echo "ANDROID_SDK_ROOT=$SDK"
-          echo "sdkmanager=$SM"
-          [ -n "$SM" ] || { echo "找不到 sdkmanager"; ls "$SDK" || true; exit 1; }
-          yes | "$SM" --licenses > /dev/null 2>&1 || true
-          "$SM" "platform-tools" "platforms;android-36" "build-tools;36.0.0" \
-                "cmake;3.22.1" "ndk;28.2.13676358"
-          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
-
-      - name: Dart 依赖
-        working-directory: app
-        run: flutter pub get
-
-      # ── Linux runtime：恢复 → 未命中才构建 → 立刻保存 ──────────────────
-      # 这套 rootfs 只跟 pins / locks 有关，跟 App 代码无关：一次构建，
-      # 后面每次出包都命中，额度才够用。
-      - name: 恢复 Linux runtime（rootfs + proot）
-        id: runtime-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: runtime/out
-          key: dshgo-runtime-${{ matrix.abi }}-${{ hashFiles('runtime/patches/pins.json', 'runtime/locks/**') }}
-          restore-keys: |
-            dshgo-runtime-${{ matrix.abi }}-
-
-      - name: 构建 Linux runtime（缓存未命中才跑）
-        if: ${{ steps.runtime-cache.outputs.cache-hit != 'true' }}
-        env:
-          COMPRESS: xz
-          # 脚本里的清华镜像在 runner 上会连接超时（curl 28）；换官方源，
-          # 下载物仍按脚本内 PIN 表的 sha256 校验。
-          UBUNTU_MIRROR: https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release
-        run: |
-          set -euo pipefail
-          bash runtime/build-runtime.sh ${{ matrix.abi }}
-          ls -lh runtime/out/${{ matrix.abi }}/assets/runtime/ || true
-          df -h /
-
-      - name: 保存 Linux runtime（编译 APK 之前）
-        if: ${{ steps.runtime-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v4
-        with:
-          path: runtime/out
-          key: ${{ steps.runtime-cache.outputs.cache-primary-key }}
-
-      - name: 缓存 Gradle
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: dshgo-gradle-${{ matrix.flavor }}-${{ runner.os }}-${{ hashFiles('app/pubspec.lock', 'app/android/**/*.gradle*') }}
-          restore-keys: |
-            dshgo-gradle-${{ matrix.flavor }}-${{ runner.os }}-
-            dshgo-gradle-${{ runner.os }}-
-
-      - name: 构建 APK（侧载版，与官方包并存）
-        run: |
-          set -euo pipefail
-          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/28.2.13676358"
-          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
-          ls "$ANDROID_NDK_HOME" | head -3
-          bash tooling/build-apk.sh --side --no-companion -f ${{ matrix.flavor }} -- --android-skip-build-dependency-validation
-          ls -lh app/build/app/outputs/flutter-apk/
-
-      - name: 收集产物
-        run: |
-          set -euo pipefail
-          V=$(grep '^version:' app/pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
-          mkdir -p out
-          cp "app/build/app/outputs/flutter-apk/app-${{ matrix.flavor }}-release.apk" out/ 2>/dev/null || \
-            cp app/build/app/outputs/flutter-apk/*.apk out/
-          for f in out/*.apk; do
-            [ -e "$f" ] || continue
-            case "$f" in
-              *${{ matrix.flavor }}*) : ;;
-              *) mv "$f" "out/dsh-go-v${V}-${{ matrix.flavor }}-side.apk" ;;
-            esac
-          done
-          ls -lh out
-          sha256sum out/*.apk
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dsh-go-apk-${{ matrix.flavor }}
-          path: out/*.apk
-          retention-days: 30
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: symbols-${{ matrix.flavor }}
-          path: app/build/symbols
-          retention-days: 14
-          if-no-files-found: ignore
+  x64:
+    # 只在手动 dispatch 时出（模拟器用）。
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      FLAVOR: x64
+      ABI: x86_64
+    steps: *steps
