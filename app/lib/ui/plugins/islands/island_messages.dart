@@ -97,6 +97,16 @@ final class IslandOpenSession extends IslandMessage {
   final String sessionId;
 }
 
+/// The page is asking the App for a native capability (camera, clipboard,
+/// share, haptic). [id] is the page's own request id; the App echoes it back in
+/// the reply so the page's promise settles.
+final class IslandNative extends IslandMessage {
+  const IslandNative({required this.id, required this.method, this.args});
+  final int id;
+  final String method;
+  final Map<String, Object?>? args;
+}
+
 /// Limits on what the page may send.
 abstract final class IslandMessageLimits {
   static const maxBytes = 16 * 1024;
@@ -170,6 +180,19 @@ IslandMessage? parseIslandMessage(String raw) {
       final id = json['id'];
       if (id is! String || !IslandMessageLimits.sessionId.hasMatch(id)) return null;
       return IslandOpenSession(id);
+    case 'native':
+      final id = json['i'];
+      if (id is! int || id < 0 || id > 0x7fffffff) return null;
+      final method = text(json['m']);
+      if (method == null || method.isEmpty) return null;
+      final raw = json['a'];
+      final args = raw is Map
+          ? {
+              for (final entry in raw.entries)
+                if (entry.key is String) entry.key as String: entry.value,
+            }
+          : null;
+      return IslandNative(id: id, method: method, args: args);
   }
   return null;
 }

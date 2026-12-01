@@ -10,6 +10,7 @@ import '../../../plugins/seams/seat_models.dart';
 import '../../web/web_file_chooser.dart';
 import 'island_assets.dart';
 import 'island_messages.dart';
+import 'island_native.dart';
 import 'island_navigation.dart';
 import 'island_platform.dart';
 import 'island_recipes.dart';
@@ -103,6 +104,8 @@ class IslandHandle extends ChangeNotifier {
   final void Function(IslandHandle handle)? onPhase;
 
   late final WebViewController controller;
+  late final _nativeHost = IslandNativeHost(reply: _sendNativeResult);
+
   late final _files = WebFileChooser(
     canChoose: () => _phase == IslandPhase.ready && visible && views > 0 && spec.form != IslandForm.probe,
   );
@@ -294,6 +297,19 @@ class IslandHandle extends ChangeNotifier {
     'slotMs': IslandTiming.slotMs,
   };
 
+  /// Hands one native-call outcome back to the page. Best effort: a closed or
+  /// reloaded island drops it, the page's promise stays pending until it goes.
+  Future<void> _sendNativeResult(Map<String, Object?> result) async {
+    if (_phase == IslandPhase.closed) return;
+    try {
+      await controller.runJavaScript(
+        'window.__dshGoIsland&&window.__dshGoIsland.onNative(${jsonEncode(result)});',
+      );
+    } catch (_) {
+      // A destroyed WebView: nothing left to tell.
+    }
+  }
+
   void _onMessage(String raw) {
     if (_phase == IslandPhase.closed || !_fromCurrentLoad(raw)) return;
     final message = parseIslandMessage(raw);
@@ -318,6 +334,9 @@ class IslandHandle extends ChangeNotifier {
         notifyListeners();
       case IslandLink() || IslandOpenSession():
         if (_phase == IslandPhase.ready) _request(message);
+      case IslandNative(:final id, :final method, :final args):
+        if (_phase != IslandPhase.ready) return;
+        unawaited(_nativeHost.call(id, method, args));
     }
   }
 

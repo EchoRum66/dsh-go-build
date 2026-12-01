@@ -1394,7 +1394,54 @@
     restoreViewPreference();
   });
 
+
+  // ── native capabilities ──────────────────────────────────────────────────
+  // A page asks the App for a native capability and gets a promise back:
+  //   var shot = await window.dshGoNative.camera({maxWidth: 1280});
+  //   shot.dataUrl  // "data:image/jpeg;base64,…"
+  // Only methods the App names are reachable; anything else rejects with
+  // 'unsupported-method'. A refused or failed call rejects, never hangs.
+  var nativeSeq = 0;
+  var nativePending = {};
+
+  function nativeCall(method, args) {
+    return new Promise(function (resolve, reject) {
+      var id = ++nativeSeq;
+      nativePending[id] = { resolve: resolve, reject: reject };
+      post({ t: 'native', i: id, m: method, a: args || {} });
+      // The App answers within this generation; a reload drops the map anyway.
+      setTimeout(function () {
+        if (nativePending[id]) {
+          delete nativePending[id];
+          reject(new Error('timeout'));
+        }
+      }, 120000);
+    });
+  }
+
+  function onNativeResult(result) {
+    if (!result || typeof result.i !== 'number') return;
+    var slot = nativePending[result.i];
+    if (!slot) return;
+    delete nativePending[result.i];
+    if (result.ok) slot.resolve(result.v === undefined ? null : result.v);
+    else slot.reject(new Error(result.e || 'failed'));
+  }
+
+  window.dshGoNative = {
+    // {maxWidth?, quality?, front?} -> {dataUrl, bytes, name}
+    camera: function (opts) { return nativeCall('camera', opts); },
+    pickImage: function (opts) { return nativeCall('pickImage', opts); },
+    clipboard: {
+      read: function () { return nativeCall('clipboard.read', {}).then(function (r) { return r.text; }); },
+      write: function (text) { return nativeCall('clipboard.write', { text: String(text == null ? '' : text) }); },
+    },
+    share: function (opts) { return nativeCall('share', opts || {}); },
+    haptic: function (kind) { return nativeCall('haptic', { kind: kind || 'light' }); },
+  };
+
   window.__dshGoIsland = {
+    onNative: onNativeResult,
     init: function (cfg) {
       init(cfg).catch(function (e) {
         st.phase = 'failed';
