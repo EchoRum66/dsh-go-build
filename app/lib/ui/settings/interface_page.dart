@@ -130,6 +130,21 @@ class InterfacePage extends ConsumerWidget {
               value: settings.hardwareEnterSends,
               onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setHardwareEnterSends(v)),
             ),
+            // 插件条的两种旧入口默认收起（渲染错位、挤占输入区）；打开后
+            // 状态条与胶囊行回到输入框上方。
+            SettingsSwitchTile(
+              key: const ValueKey('composer-plugin-strip'),
+              title: '${l10n.hubPlugins} · ${l10n.plugslotsSurfaceComposerStrip}',
+              value: settings.composerStrip,
+              onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setComposerStrip(v)),
+            ),
+            SettingsSwitchTile(
+              key: const ValueKey('chat-plugin-overlay'),
+              title: l10n.seamsOverlay,
+              subtitle: l10n.seamsOverlayNote,
+              value: settings.chatOverlay,
+              onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setChatOverlay(v)),
+            ),
           ],
         ),
         ValueListenableBuilder(

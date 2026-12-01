@@ -26,6 +26,8 @@ class AppSettings {
     this.chatTextScale = 1.0,
     this.foldCompletedTurns = true,
     this.visualReplies = true,
+    this.composerStrip = true,
+    this.chatOverlay = true,
     this.customProviderIds = const {},
     this.loaded = false,
   });
@@ -72,6 +74,14 @@ class AppSettings {
   /// Off only drops the instructions; views that arrive are still drawn.
   final bool visualReplies;
 
+  /// 输入框上方的插件状态条（composer.strip）。默认关：状态条在窄屏上挤占
+  /// 输入区，协议照旧，插件仍可用「＋」面板与胶囊调用。
+  final bool composerStrip;
+
+  /// 聊天区上方的插件网页浮层（shell.overlay）。默认关：浮层盖住消息且
+  /// 触摸串味，插件改从「插件」页与「＋」面板进入。
+  final bool chatOverlay;
+
   /// Custom providers created on the local engine whose key is kept on the
   /// phone ([ProviderKeyVault]). Known at launch, before the engine runs, so
   /// the first-run gate can tell "has a model to talk to" without it.
@@ -97,6 +107,8 @@ class AppSettings {
     double? chatTextScale,
     bool? foldCompletedTurns,
     bool? visualReplies,
+    bool? composerStrip,
+    bool? chatOverlay,
     Set<String>? customProviderIds,
     bool? loaded,
   }) => AppSettings(
@@ -113,6 +125,8 @@ class AppSettings {
     chatTextScale: chatTextScale ?? this.chatTextScale,
     foldCompletedTurns: foldCompletedTurns ?? this.foldCompletedTurns,
     visualReplies: visualReplies ?? this.visualReplies,
+    composerStrip: composerStrip ?? this.composerStrip,
+    chatOverlay: chatOverlay ?? this.chatOverlay,
     customProviderIds: customProviderIds ?? this.customProviderIds,
     loaded: loaded ?? this.loaded,
   );
@@ -139,6 +153,8 @@ class SettingsController extends Notifier<AppSettings> {
   static const _chatTextScaleKey = 'chat_text_scale';
   static const _foldTurnsKey = 'fold_completed_turns';
   static const _visualRepliesKey = 'visual_replies';
+  static const _composerStripKey = 'composer_plugin_strip';
+  static const _chatOverlayKey = 'chat_plugin_overlay';
   static const _secure = AppSecureStorage();
   late Future<void> _loaded;
 
@@ -187,6 +203,8 @@ class SettingsController extends Notifier<AppSettings> {
       chatTextScale: _knownScale(prefs.getDouble(_chatTextScaleKey)),
       foldCompletedTurns: prefs.getBool(_foldTurnsKey) ?? true,
       visualReplies: prefs.getBool(_visualRepliesKey) ?? true,
+      composerStrip: prefs.getBool(_composerStripKey) ?? false,
+      chatOverlay: prefs.getBool(_chatOverlayKey) ?? false,
       customProviderIds: providerIds,
       loaded: true,
     );
@@ -293,8 +311,21 @@ class SettingsController extends Notifier<AppSettings> {
     state = state.copyWith(visualReplies: value);
   }
 
-  Future<void> setWebPhoneLayout(bool value) async {
+  /// 输入框上方的插件状态条：改了立刻生效（聊天页读的是同一份设置）。
+  Future<void> setComposerStrip(bool value) async {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_composerStripKey, value);
+    state = state.copyWith(composerStrip: value);
+  }
+
+  /// 聊天区的插件网页浮层：同样立刻生效。
+  Future<void> setChatOverlay(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_chatOverlayKey, value);
+    state = state.copyWith(chatOverlay: value);
+  }
+
+  Future<void> setWebPhoneLayout(bool value) async {    final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_webPhoneLayoutKey, value);
     state = state.copyWith(webPhoneLayout: value);
   }

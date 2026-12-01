@@ -7,15 +7,20 @@ import '../../../state/chat_state.dart';
 
 /// Only explicitly enabled, budgeted entries get a platform view. Web-link
 /// fallbacks stay in plugin details; never paint a full-screen error card here.
+///
+/// [enabled] false (the default) keeps the layer out of the chat entirely:
+/// 浮层盖住消息、触摸串味，默认关；设置 → 界面 → 插件浮层可以打开。
 class PluginOverlayLayer extends ConsumerWidget {
-  const PluginOverlayLayer({super.key, this.sessionId});
+  const PluginOverlayLayer({super.key, this.sessionId, this.enabled = false});
 
   final String? sessionId;
+  final bool enabled;
 
   static const request = SeatRequest(slot: Slots.shellOverlay, placement: SeatPlacement.overlay);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!enabled) return const SizedBox.shrink();
     final id = sessionId;
     if (id != null && ref.watch(chatProvider(id).select((s) => s.openApproval != null || s.questions.isNotEmpty))) {
       return const SizedBox.shrink();

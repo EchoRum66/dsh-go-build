@@ -76,6 +76,7 @@ import '../pets/pet_perch.dart';
 import '../pets/pet_stage.dart';
 import '../plugins/native/composer_strip.dart' show ComposerStripSlot;
 import '../plugins/native/native_composer_bar.dart';
+import '../plugins/plugins_screen.dart' show PluginsScreen;
 import '../plugins/native/native_taps.dart' show NativeComposerHost, NativeComposerScope, runNativeAction;
 import '../plugins/seats/plugin_overlay_layer.dart';
 import '../remote/host_status.dart';
@@ -83,11 +84,13 @@ import '../safe_mode/engine_failure_card.dart';
 import '../safe_mode/safe_mode_banner.dart';
 import '../session/session_detail_page.dart';
 import '../settings/media_settings_page.dart' show MediaSettingsPage, showMediaInstallSheet, showMediaUnavailableSheet;
+import '../settings/settings_screen.dart' show SettingsScreen;
 import '../settings/settings_widgets.dart' show SettingsTile;
 import '../shell/adaptive/adaptive_layout.dart' show WindowClass;
 import '../shell/drawer/folder_sheets.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+import '../tavern/tavern_home_page.dart' show TavernHomePage;
 import '../wallpaper/wallpaper_backdrop.dart';
 import '../workspace/workspace_switcher.dart' show showWorkspaceSheet;
 import '../workspace/workspaces_page.dart';
@@ -115,6 +118,7 @@ import 'usage_sheet.dart';
 import 'voice/voice_controller.dart';
 import 'widgets/activity_strip.dart';
 import 'widgets/attachments.dart';
+import 'widgets/bottom_dock.dart';
 import 'widgets/notice_row.dart';
 import 'widgets/permission_pill.dart';
 import 'widgets/plus_panel.dart';
@@ -1950,6 +1954,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       risk: !pillsBesideStrip,
     );
     final headerHeight = typing ? MediaQuery.paddingOf(context).top + AppSpace.sm : ChatHeader.heightOf(context);
+    // 输入框上方的插件条（状态条与胶囊）与聊天区浮层默认都收起：它们挤占
+    // 输入区并有渲染错位，动作改走「＋」面板与「插件」页。设置里可以打开。
+    final stripOn = ref.watch(settingsProvider.select((s) => s.composerStrip));
+    final overlayOn = ref.watch(settingsProvider.select((s) => s.chatOverlay));
 
     Widget backdrop(Widget child) {
       final framed = widget.backdrop ? WallpaperBackdrop(child: child) : child;
@@ -2064,7 +2072,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                       child: MediaQuery(
                         // The layout already reserves the native chrome and keyboard.
                         data: MediaQuery.of(context).copyWith(padding: EdgeInsets.zero, viewInsets: EdgeInsets.zero),
-                        child: PluginOverlayLayer(sessionId: sessionId),
+                        child: PluginOverlayLayer(sessionId: sessionId, enabled: overlayOn),
                       ),
                     ),
                   ),
@@ -2302,7 +2310,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                           ),
                                         ],
                                         // It gives the activity strip its place while a reply generates.
-                                        if (!readOnly) ComposerStripSlot(sessionId: sessionId, visible: !running),
+                                        // 默认不显示（设置 → 界面 → 输入框上方的插件条）。
+                                        if (!readOnly && stripOn)
+                                          ComposerStripSlot(sessionId: sessionId, visible: !running),
                                       ],
                                       accessory: pillsBesideStrip
                                           ? _stripRisk(sessionId, autoApprove: chat?.autoApprove ?? false)
@@ -2313,7 +2323,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                 // The capsules (ui.json's and plugins'), led
                                 // by the chat's pills; they step aside while a
                                 // reply generates; nothing at all without any.
-                                if (!readOnly)
+                                // 默认不显示：胶囊行在窄屏上有渲染错位，动作聚合到
+                                // 「＋」面板（plus_panel.dart 的快捷动作区）。
+                                if (!readOnly && stripOn)
                                   _DockAside(
                                     aside: typing,
                                     child: NativeComposerBar(
@@ -2438,6 +2450,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                       ),
                     ),
                   ),
+                  // 底部四项导航：整页最底一条，键盘弹起时自己收起。
+                  LayoutId(
+                    id: _Slot.dock,
+                    child: BottomDock(current: DockSection.chat, onSelect: _openDock),
+                  ),
                 ],
               ),
             ),
@@ -2506,6 +2523,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
   void _insertText(String text) {
     _input.value = insertComposerToken(_input.value, text);
     _focus.requestFocus();
+  }
+
+  /// 底栏的一项：对话回到会话列表（左侧抽屉），插件 / 酒馆 / 更多各开一页。
+  void _openDock(DockSection section) {
+    void open(Widget page) {
+      unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page)));
+    }
+
+    switch (section) {
+      case DockSection.chat:
+        widget.onOpenDrawer?.call();
+      case DockSection.plugins:
+        open(const PluginsScreen());
+      case DockSection.tavern:
+        open(const TavernHomePage());
+      case DockSection.more:
+        open(const SettingsScreen());
+    }
   }
 
   /// The activity strip: the running turn's trajectory.
@@ -2700,7 +2735,7 @@ class _HeaderAside extends StatelessWidget {
   }
 }
 
-enum _Slot { body, pluginOverlay, veil, header, palette, composer }
+enum _Slot { body, pluginOverlay, veil, header, palette, composer, dock }
 
 /// 整页布局:先排输入条区域,挂在它上沿的东西(列表的下沿、底色遮罩、
 /// 斜杠面板)在同一次布局里跟上。
@@ -2727,8 +2762,13 @@ class _ChatLayout extends MultiChildLayoutDelegate {
     // Height unbounded, as under a bottom-anchored Positioned: the slots
     // shrink-wrap their content (their Centers would fill a bounded height).
     final along = BoxConstraints(minWidth: width, maxWidth: width);
+    // 底栏占页面最底一条；输入条排在它上方。键盘弹起时底栏收成零高
+    //（bottom_dock.dart 自己让位），输入条随之下到底。
+    final dock = layoutChild(_Slot.dock, along);
+    final dockTop = size.height - dock.height;
+    positionChild(_Slot.dock, Offset(0, dockTop));
     final composer = layoutChild(_Slot.composer, along);
-    final top = size.height - composer.height;
+    final top = dockTop - composer.height;
     positionChild(_Slot.composer, Offset(0, top));
     veilHeight.value = math.max(0, composer.height - overlap);
 
