@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -273,7 +272,7 @@ class _IslandViewState extends ConsumerState<IslandView> {
     Future<void> answer(bool ok, {String? error}) async => _handle?.reply({
       'i': id,
       'ok': ok,
-      if (error != null) 'e': error,
+      'e': ?error,
     });
     try {
       final comma = dataUrl.indexOf(',');

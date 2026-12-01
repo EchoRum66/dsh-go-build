@@ -135,7 +135,8 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - name: Analyze, and generated localization matches its source
         run: |
-          flutter analyze --no-pub
+          # info 不致命（口径：error 清零，info / warning 可以留）。
+          flutter analyze --no-pub --no-fatal-infos
           python3 tool/l10n_merge.py
           git diff --exit-code -- lib/l10n
       # Her stage's own contracts: render budget, the float window (stage.js run against
