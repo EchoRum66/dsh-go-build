@@ -17,7 +17,10 @@
 library;
 
 /// GitHub repository the releases live in.
-const updateRepo = 'ccch1mneyyy/dsh-go';
+///
+/// 鲸盒自己的仓库：不再检查上游 dsh-go 的 releases。检查失败只是「没有更新」，
+/// 不会影响使用。
+const updateRepo = 'EchoRum66/dsh-go-build';
 
 /// `releases/latest` of the REST API: tag, notes, assets with sizes and
 /// SHA-256 digests. Unauthenticated: 60 requests per hour per IP.
