@@ -1,5 +1,5 @@
 name: dsh_app
-description: "DSH — DeepSeek Harness on your phone"
+description: "鲸盒 — 原生界面 + 网页插件 + 原生能力"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -20,7 +20,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # dsh-go: only the version name is kept here. `+1` is a placeholder: the
 # versionCode is the build minute, stamped by tooling/build-apk.sh (see
 # docs/release.md「构建号」). Don't bump it by hand.
-version: 1.5.0+1
+version: 2.0.0+1
 
 environment:
   sdk: ^3.13.4
@@ -146,6 +146,11 @@ flutter:
     - family: DshIcons
       fonts:
         - asset: assets/fonts/DshIcons.ttf
+    # 鲸盒内置简体中文字体子集（Noto Sans CJK SC，OFL）：避免系统 CJK
+    # fallback 命中日文字形（「的」显示成「の」）。
+    - family: WhaleBoxSC
+      fonts:
+        - asset: assets/fonts/WhaleBoxSC.ttf
     - family: JetBrainsMono
       fonts:
         - asset: assets/fonts/JetBrainsMono-Regular.ttf

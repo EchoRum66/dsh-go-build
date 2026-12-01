@@ -49,11 +49,17 @@ abstract final class AppType {
   /// 等宽回退:系统等宽 → 中文(代码注释里的中文落到系统黑体)。
   static const monoFallback = <String>['monospace', 'Noto Sans Mono CJK SC', 'Noto Sans CJK SC'];
 
-  /// [t] with every style's glyph locale set to [locale] (null: unchanged).
+  /// The bundled Simplified Chinese face. Listed as a fallback for every style so
+  /// the system's CJK fallback order (which can land on the Japanese face and
+  /// draw 「の」 for 「的」) never decides the glyph shape.
+  static const cjkFamily = 'WhaleBoxSC';
+
+  /// [t] with every style's glyph locale set to [locale] (null: unchanged) and
+  /// the bundled CJK face as the last resort.
   /// The English UI passes zh_CN so Chinese content keeps Chinese shapes.
   static TextTheme withGlyphLocale(TextTheme t, Locale? locale) {
     if (locale == null) return t;
-    final s = TextStyle(locale: locale);
+    final s = TextStyle(locale: locale, fontFamilyFallback: const [cjkFamily]);
     return t.merge(
       TextTheme(
         displayLarge: s,
