@@ -45,14 +45,12 @@ abstract final class AppLocale {
     _l10n = lookupL10n(next);
   }
 
-  /// Chinese for any Chinese system language, English for everything else.
+  /// **默认中文**：没有显式选过语言时一律 zh_CN，不跟随系统语言
+  /// （系统是英文也照样中文；要英文请在设置里选）。[system] 只保留签名，
+  /// 供调用方原样传入，不再参与判断。
   static Locale resolve(Locale? chosen, List<Locale>? system) {
     if (chosen != null) return chosen.languageCode == 'en' ? en : zhCN;
-    for (final l in system ?? const <Locale>[]) {
-      if (l.languageCode == 'zh') return zhCN;
-      if (l.languageCode == 'en') return en;
-    }
-    return (system == null || system.isEmpty) ? zhCN : en;
+    return zhCN;
   }
 }
 
