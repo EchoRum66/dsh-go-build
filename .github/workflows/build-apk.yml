@@ -1,6 +1,10 @@
 # 手机改代码 → push → 云端出 APK（复刻 mofayuedu 那套流程）
 # dsh-go 与普通 Flutter 应用不同：APK 里要带一份 Linux runtime（rootfs + proot），
 # 由 runtime/build-runtime.sh 生成，再由 tooling/build-apk.sh 打进去。
+#
+# 两个 flavor 并行：
+#   arm64 → 真机（arm64-v8a）
+#   x64   → 模拟器（x86_64；rootfs 在模拟器上大概率起不来，见 verify 报告的口径）
 name: build-apk
 on:
   push:
@@ -11,6 +15,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flavor: arm64
+            abi: arm64-v8a
+          - flavor: x64
+            abi: x86_64
     steps:
       - uses: actions/checkout@v4
 
@@ -69,8 +81,9 @@ jobs:
             runtime/out
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: dshgo-${{ runner.os }}-${{ hashFiles('runtime/patches/pins.json', 'runtime/locks/**', 'app/pubspec.lock') }}
+          key: dshgo-${{ matrix.flavor }}-${{ runner.os }}-${{ hashFiles('runtime/patches/pins.json', 'runtime/locks/**', 'app/pubspec.lock') }}
           restore-keys: |
+            dshgo-${{ matrix.flavor }}-${{ runner.os }}-
             dshgo-${{ runner.os }}-
 
       - name: 构建 Linux runtime（rootfs + proot，打进 APK 的环境）
@@ -78,8 +91,8 @@ jobs:
           COMPRESS: xz
         run: |
           set -euo pipefail
-          bash runtime/build-runtime.sh arm64-v8a
-          ls -lh runtime/out/arm64-v8a/assets/runtime/ || true
+          bash runtime/build-runtime.sh ${{ matrix.abi }}
+          ls -lh runtime/out/${{ matrix.abi }}/assets/runtime/ || true
           df -h /
 
       - name: 构建 APK（侧载版，与官方包并存）
@@ -88,7 +101,7 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/28.2.13676358"
           export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
           ls "$ANDROID_NDK_HOME" | head -3
-          bash tooling/build-apk.sh --side --no-companion -- --android-skip-build-dependency-validation
+          bash tooling/build-apk.sh --side --no-companion -f ${{ matrix.flavor }} -- --android-skip-build-dependency-validation
           ls -lh app/build/app/outputs/flutter-apk/
 
       - name: 收集产物
@@ -96,12 +109,13 @@ jobs:
           set -euo pipefail
           V=$(grep '^version:' app/pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
           mkdir -p out
-          cp app/build/app/outputs/flutter-apk/*.apk out/ 2>/dev/null || true
+          cp "app/build/app/outputs/flutter-apk/app-${{ matrix.flavor }}-release.apk" out/ 2>/dev/null || \
+            cp app/build/app/outputs/flutter-apk/*.apk out/
           for f in out/*.apk; do
             [ -e "$f" ] || continue
             case "$f" in
-              *side*) : ;;
-              *) mv "$f" "out/dsh-go-v${V}-arm64-side.apk" ;;
+              *${{ matrix.flavor }}*) : ;;
+              *) mv "$f" "out/dsh-go-v${V}-${{ matrix.flavor }}-side.apk" ;;
             esac
           done
           ls -lh out
@@ -109,14 +123,14 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: dsh-go-apk
+          name: dsh-go-apk-${{ matrix.flavor }}
           path: out/*.apk
           retention-days: 30
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: symbols
+          name: symbols-${{ matrix.flavor }}
           path: app/build/symbols
           retention-days: 14
           if-no-files-found: ignore
