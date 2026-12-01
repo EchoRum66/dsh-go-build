@@ -1,5 +1,6 @@
 # 手机改代码 → push → 云端出 APK（复刻 mofayuedu 那套流程）
-# dsh-go 需要额外的 NDK + cmake：app 依赖 package:jni，会触发 C++ 编译。
+# dsh-go 与普通 Flutter 应用不同：APK 里要带一份 Linux runtime（rootfs + proot），
+# 由 runtime/build-runtime.sh 生成，再由 tooling/build-apk.sh 打进去。
 name: build-apk
 on:
   push:
@@ -9,7 +10,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
@@ -17,6 +18,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
       - uses: subosito/flutter-action@v2
         with:
@@ -52,30 +57,39 @@ jobs:
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
 
-      - name: deps
+      - name: Dart 依赖
         working-directory: app
         run: flutter pub get
 
-      - name: analyze
-        working-directory: app
-        continue-on-error: true
-        run: flutter analyze
-
-      - name: build apk (arm64)
-        working-directory: app
+      - name: 构建 Linux runtime（rootfs + proot，打进 APK 的环境）
         env:
-          # 侧载版：包名加 .test，与官方 release 包并存安装，不覆盖现有 App
-          DSH_SIDE_BUILD: '1'
+          COMPRESS: xz
         run: |
-          flutter build apk --release --flavor arm64 --target-platform android-arm64 \
-            --split-debug-info=build/symbols \
-            --android-skip-build-dependency-validation
+          set -euo pipefail
+          bash runtime/build-runtime.sh arm64
+          ls -lh runtime/out/arm64-v8a/assets/runtime/ || true
+          df -h /
 
-      - name: rename + hash
+      - name: 构建 APK（侧载版，与官方包并存）
         run: |
+          set -euo pipefail
+          bash tooling/build-apk.sh --side --no-companion
+          ls -lh app/build/app/outputs/flutter-apk/
+
+      - name: 收集产物
+        run: |
+          set -euo pipefail
           V=$(grep '^version:' app/pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
           mkdir -p out
-          cp app/build/app/outputs/flutter-apk/app-arm64-release.apk "out/dsh-go-v${V}-arm64-side.apk"
+          cp app/build/app/outputs/flutter-apk/*.apk out/ 2>/dev/null || true
+          for f in out/*.apk; do
+            [ -e "$f" ] || continue
+            case "$f" in
+              *side*) : ;;
+              *) mv "$f" "out/dsh-go-v${V}-arm64-side.apk" ;;
+            esac
+          done
+          ls -lh out
           sha256sum out/*.apk
 
       - uses: actions/upload-artifact@v4
@@ -85,7 +99,9 @@ jobs:
           retention-days: 30
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: symbols
           path: app/build/symbols
-          retention-days: 30
+          retention-days: 14
+          if-no-files-found: ignore
