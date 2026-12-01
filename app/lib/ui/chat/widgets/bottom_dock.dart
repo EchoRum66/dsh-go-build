@@ -32,6 +32,10 @@ abstract final class BottomDockMetrics {
 
   /// 底边（手势条）之上留的一点空气。
   static const bottomAir = 4.0;
+
+  /// 屏幕矮过这个（分屏、小窗、横屏一窄条）时底栏让位：输入条与消息
+  /// 比导航重要，键盘弹起时同理。
+  static const tightScreen = 520.0;
 }
 
 /// 底栏。键盘弹起（[MediaQuery.viewInsetsOf] 的底边不为零）时收成零高：
@@ -46,12 +50,17 @@ class BottomDock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 键盘弹起、屏幕矮（分屏 / 小窗 / 横屏一窄条）：直接收起，空间给输入条与
+    // 消息。不套 AnimatedSize：键盘自己的升起就是过渡，而在 layout 里同步换
+    // 尺寸会让 RenderAnimatedSize 报「mutated in its own performLayout」。
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final tight = MediaQuery.sizeOf(context).height < BottomDockMetrics.tightScreen;
+    if (typing || tight) return const SizedBox(width: double.infinity);
     return AnimatedSize(
       duration: AppMotion.of(context, AppMotion.quick),
       curve: AppMotion.std,
       alignment: Alignment.bottomCenter,
-      child: typing ? const SizedBox(width: double.infinity) : _bar(context),
+      child: _bar(context),
     );
   }
 

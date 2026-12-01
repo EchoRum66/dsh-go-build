@@ -8,10 +8,11 @@ import '../../../state/chat_state.dart';
 /// Only explicitly enabled, budgeted entries get a platform view. Web-link
 /// fallbacks stay in plugin details; never paint a full-screen error card here.
 ///
-/// [enabled] false (the default) keeps the layer out of the chat entirely:
-/// 浮层盖住消息、触摸串味，默认关；设置 → 界面 → 插件浮层可以打开。
+/// [enabled] false keeps the layer out of the chat entirely: 浮层盖住消息、
+/// 触摸串味，聊天页默认不传它（ChatScreen 读设置里的「插件浮层」，默认关）；
+/// 组件本身默认照旧渲染，别的调用点行为不变。
 class PluginOverlayLayer extends ConsumerWidget {
-  const PluginOverlayLayer({super.key, this.sessionId, this.enabled = false});
+  const PluginOverlayLayer({super.key, this.sessionId, this.enabled = true});
 
   final String? sessionId;
   final bool enabled;

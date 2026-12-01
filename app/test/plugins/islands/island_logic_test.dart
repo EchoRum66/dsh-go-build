@@ -49,7 +49,7 @@ void main() {
         '{"t":"session","id":"../../etc"}',
         '{"t":"hit","rects":[[1,2,3]]}',
         '{"t":"hit","rects":${List.filled(17, [0, 0, 1, 1])}}', // > 16 regions
-        '{"t":"ready","pad":"${'x' * (17 * 1024)}"}', // > 16 KiB
+        '{"t":"ready","pad":"${'x' * (IslandMessageLimits.maxAttachBytes + 1024)}"}', // > 12 MiB（attach 上限）
       ]) {
         expect(parseIslandMessage(raw), isNull, reason: raw);
       }
@@ -150,9 +150,11 @@ void main() {
       });
     });
 
-    test('a form the slot does not take, or no recipe: no island', () {
+    test('a form the slot does not take is no island; 没有配方也能建岛', () {
+      // dock 的配方只开 panel：按 page 要它，还是没有路。
       expect(book.targetFor(_spec('conversation.input.dock', session: 's1')), isNull); // page
-      expect(book.targetFor(_spec('conversation.chat.turnTail', session: 's1')), isNull);
+      // recipes.json 里没写的 slot：通用配方（open: none，留在原地）兜住。
+      expect(book.targetFor(_spec('conversation.chat.turnTail', session: 's1')), isEmpty);
       expect(book.supports(_spec('anything', form: IslandForm.probe)), isTrue);
     });
 

@@ -104,7 +104,8 @@ void main() {
     expect(find.byType(MentionPicker), findsOneWidget);
     expect(find.byType(SlashPalette), findsNothing);
     for (final title in ['文件', '子代理', '对话']) {
-      expect(find.text(title), findsOneWidget);
+      // 只在选择器里找：底部导航也有一项叫「对话」。
+      expect(find.descendant(of: find.byType(MentionPicker), matching: find.text(title)), findsOneWidget);
     }
     final files = tester.getRect(find.text('README.md'));
     final subagent = tester.getRect(find.text('检查依赖'));
@@ -188,8 +189,8 @@ void main() {
     expect(_draft(tester).text, '@lib/');
     expect(find.text('main.dart'), findsOneWidget);
     expect(find.text('ui/'), findsOneWidget);
-    // A path lists files only.
-    expect(find.text('对话'), findsNothing);
+    // A path lists files only（底部导航的「对话」不算）。
+    expect(find.descendant(of: find.byType(MentionPicker), matching: find.text('对话')), findsNothing);
     // Picking the folder row itself makes a folder chip.
     await tester.tap(find.text('ui/'));
     await _settle(tester);

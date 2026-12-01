@@ -354,7 +354,8 @@ class _FeaturedBanner extends StatelessWidget {
               child: InkWell(
                 onTap: () => unawaited(showMarketPluginSheet(context, entry)),
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
+                  // 与卡片同一套 16 的内边距：banner 与下面网格的左缘对齐。
+                  padding: const EdgeInsets.all(16),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -425,7 +426,8 @@ class MarketCard extends ConsumerWidget {
       child: InkWell(
         onTap: open,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          // 16：市场和「已安装」列表的左缘对齐（16 栅格 + 16 卡内）。
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

@@ -100,7 +100,8 @@ void main() {
       final position = tester.state<ScrollableState>(scroll).position;
       expect(position.maxScrollExtent, greaterThan(500));
       final before = position.pixels;
-      await tester.drag(find.byType(ScheduleQuestionBody), const Offset(0, -180));
+      // 直接拖它自己的滚动区：控件中心可能落在外层列表的手势里。
+      await tester.drag(scroll, const Offset(0, -180));
       await pumpFrames(tester);
       expect(position.pixels, greaterThan(before + 100));
       expect(tester.getRect(find.text('授权 / Authorize')), choiceRect);

@@ -305,6 +305,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
   /// 底色遮罩的实心高度:页面布局排好输入条时写入(见 [_ChatLayout])。
   final _veilHeight = ValueNotifier<double>(0);
 
+  /// 底部四项导航的高度（布局写入，键盘弹起与矮屏时是 0）：toast 浮在
+  /// 输入条上方，得把这一条也算进去，否则会被它盖住。
+  final _dockHeight = ValueNotifier<double>(0);
+
   /// How far the list has scrolled under the header (0..1), for its fade.
   final _scrolledUnder = ValueNotifier<double>(0);
 
@@ -562,7 +566,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       showComposerToast(
         context,
         message,
-        composerHeight: _veilHeight.value + _ChatLayout.overlap,
+        composerHeight: _veilHeight.value + _ChatLayout.overlap + _dockHeight.value,
         actionLabel: actionLabel,
         onAction: onAction,
       );
@@ -612,6 +616,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     _focus.dispose();
     _scrolledUnder.dispose();
     _veilHeight.dispose();
+    _dockHeight.dispose();
     super.dispose();
   }
 
@@ -1996,7 +2001,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
               sessionId: sessionId,
               aside: typing,
               child: CustomMultiChildLayout(
-                delegate: _ChatLayout(_veilHeight),
+                delegate: _ChatLayout(_veilHeight, _dockHeight),
                 children: [
                   LayoutId(
                     id: _Slot.body,
@@ -2471,8 +2476,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                   LayoutId(
                     id: _Slot.dock,
                     child: BottomDock(current: DockSection.chat, onSelect: _openDock),
-                  ),
-                ],
+                  ),                ],
               ),
             ),
           ),
@@ -2760,7 +2764,7 @@ enum _Slot { body, pluginOverlay, veil, header, palette, composer, dock }
 /// 不走「帧后报高度、下一帧再 setState」:那样胶囊升起 / 收回的每一帧列表
 /// 都晚一拍,最后一条消息和胶囊之间时而压住、时而露出一道缝。
 class _ChatLayout extends MultiChildLayoutDelegate {
-  _ChatLayout(this.veilHeight);
+  _ChatLayout(this.veilHeight, this.dockHeight);
 
   /// 列表视口伸到输入条上沿以下的距离:底色在那里已经是实心,看不见裁切。
   static const overlap = 6.0;
@@ -2773,6 +2777,9 @@ class _ChatLayout extends MultiChildLayoutDelegate {
   /// 布局之后才画,这一帧就按新高度画。
   final ValueNotifier<double> veilHeight;
 
+  /// 写给 toast:底栏那条的高度（键盘弹起、矮屏时是 0）。
+  final ValueNotifier<double> dockHeight;
+
   @override
   void performLayout(Size size) {
     final width = size.width;
@@ -2784,6 +2791,7 @@ class _ChatLayout extends MultiChildLayoutDelegate {
     final dock = layoutChild(_Slot.dock, along);
     final dockTop = size.height - dock.height;
     positionChild(_Slot.dock, Offset(0, dockTop));
+    dockHeight.value = dock.height;
     final composer = layoutChild(_Slot.composer, along);
     final top = dockTop - composer.height;
     positionChild(_Slot.composer, Offset(0, top));
@@ -2815,7 +2823,8 @@ class _ChatLayout extends MultiChildLayoutDelegate {
   }
 
   @override
-  bool shouldRelayout(_ChatLayout oldDelegate) => oldDelegate.veilHeight != veilHeight;
+  bool shouldRelayout(_ChatLayout oldDelegate) =>
+      oldDelegate.veilHeight != veilHeight || oldDelegate.dockHeight != dockHeight;
 }
 
 /// Applies the 对话字号 setting to chat content only (header and composer

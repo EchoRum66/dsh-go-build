@@ -127,9 +127,9 @@ void main() {
       }
     });
 
-    test('an unknown slot (newer DSH) gets a web entry only', () {
+    test('an unknown slot (newer DSH) still gets an island, 免声明', () {
       expect(modes(plan('conversation.brand.new', [_o('conversation.brand.new', 'p', cell: 'x')])), [
-        (SeatMode.webLink, 'p'),
+        (SeatMode.island, 'p'),
       ]);
     });
   });

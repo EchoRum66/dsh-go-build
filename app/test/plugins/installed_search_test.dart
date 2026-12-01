@@ -197,7 +197,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text(appL10n.pluginsBrowseMarket));
     await tester.pumpAndSettle();
-    expect(find.text('novel-writer'), findsOneWidget);
+    // 精选的会在顶部 banner 里再出现一次，所以是 findsWidgets。
+    expect(find.text('novel-writer'), findsWidgets);
   });
 
   testWidgets('installed query is separate from market search and disposes on tab exit', (tester) async {

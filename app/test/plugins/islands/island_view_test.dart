@@ -240,11 +240,12 @@ void main() {
     expect(_host.snapshot(allowHost: (_) => true).canOpen(_schedules), isFalse);
   });
 
-  _testIsland('no recipe or no way there: straight to the fallback', (tester) async {
+  _testIsland('a form the slot does not take: straight to the fallback', (tester) async {
     await tester.pumpWidget(
       _app(
         IslandView(
-          spec: _spec('conversation.chat.turnTail', session: 's'),
+          // dock 的配方只开 panel；按 page 要它就没有路（目录外的 slot 走通用配方）。
+          spec: _spec('conversation.input.dock', form: IslandForm.page, session: 's'),
           fallback: _fallback,
         ),
       ),

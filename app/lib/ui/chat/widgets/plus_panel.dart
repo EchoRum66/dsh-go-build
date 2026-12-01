@@ -206,11 +206,12 @@ class _PluginToolsState extends ConsumerState<_PluginTools> {
   }
 
   /// 一格的高度：方块的上下留白、方块本身、方块与名字之间、名字一行。
-  /// 名字那一行跟系统字号走，放大字号时这一页也不会把名字切掉。
+  /// 名字那一行跟系统字号走，放大字号时这一页也不会把名字切掉；再留一点
+  /// 余量，格子里的文字不会把一页撑破（撑破会抛 overflow）。
   double _tileHeight(BuildContext context) {
     final style = Theme.of(context).textTheme.labelLarge!;
     final line = (style.height ?? 1.25) * MediaQuery.textScalerOf(context).scale(style.fontSize ?? 14);
-    return 20 + PlusPanelMetrics.square + 8 + line;
+    return 20 + PlusPanelMetrics.square + 8 + line + 6;
   }
 
   @override
@@ -221,29 +222,37 @@ class _PluginToolsState extends ConsumerState<_PluginTools> {
     final rows = pages > 1 ? _PluginTools._rowsPerPage : (tools.length / _PluginTools._perRow).ceil();
     final tile = _tileHeight(context);
     final gap = PlusPanelMetrics.gap;
-    Widget grid(int page) => Column(
-      spacing: gap,
-      children: [
-        for (var row = 0; row < rows; row++)
-          Row(
-            spacing: gap,
-            children: [
-              for (var column = 0; column < _PluginTools._perRow; column++)
-                Expanded(
-                  child: switch (page * _PluginTools._perPage + row * _PluginTools._perRow + column) {
-                    final i when i < tools.length => PlusTile(
-                      key: ValueKey('plus-tool|${tools[i].package}|${tools[i].id}'),
-                      icon: tools[i].icon ?? AppIcons.plugin,
-                      label: tools[i].label,
-                      tint: 1,
-                      onTap: () => Navigator.pop(context, NativeToolChoice(tools[i])),
-                    ),
-                    _ => const SizedBox.shrink(),
-                  },
+    // 每行按可用高度均分（Expanded），外面再夹一层 ClipRect：系统字号极大时
+    // 宁可裁掉一点，也不抛 overflow。
+    Widget grid(int page) => ClipRect(
+      child: Column(
+        children: [
+          for (var row = 0; row < rows; row++)
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(top: row == 0 ? 0 : gap / 2, bottom: row == rows - 1 ? 0 : gap / 2),
+                child: Row(
+                  spacing: gap,
+                  children: [
+                    for (var column = 0; column < _PluginTools._perRow; column++)
+                      Expanded(
+                        child: switch (page * _PluginTools._perPage + row * _PluginTools._perRow + column) {
+                          final i when i < tools.length => PlusTile(
+                            key: ValueKey('plus-tool|${tools[i].package}|${tools[i].id}'),
+                            icon: tools[i].icon ?? AppIcons.plugin,
+                            label: tools[i].label,
+                            tint: 1,
+                            onTap: () => Navigator.pop(context, NativeToolChoice(tools[i])),
+                          ),
+                          _ => const SizedBox.shrink(),
+                        },
+                      ),
+                  ],
                 ),
-            ],
-          ),
-      ],
+              ),
+            ),
+        ],
+      ),
     );
     return Padding(
       key: const ValueKey('plus-plugin-tools'),

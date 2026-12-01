@@ -71,6 +71,15 @@ void main() {
 
   Finder cardButton(String title) => find.descendant(of: card(title), matching: find.byType(PluginInstallButton));
 
+  /// 滚到这张卡片出现（双列网格懒建，屏幕外的还没建）。
+  Future<void> scrollToCard(WidgetTester tester, String title) async {
+    final scroll = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first;
+    for (var i = 0; i < 60 && card(title).evaluate().isEmpty; i++) {
+      await tester.drag(scroll, const Offset(0, -260));
+      await tester.pumpAndSettle();
+    }
+  }
+
   Future<void> openSheet(WidgetTester tester, String title) async {
     await tester.tap(cardButton(title));
     await tester.pumpAndSettle();
@@ -197,13 +206,16 @@ void main() {
   group('插件市场', () {
     testWidgets('search, categories and the web-only switch', (tester) async {
       await pumpScreen(tester, tab: PluginsTab.market);
+      // 双列网格懒建：只往下滚，所以按页面顺序断言，不回头。
+      expect(find.text('3 个插件 · 来自 dshfind'), findsOneWidget);
       expect(card('novel-writer'), findsOneWidget);
+      expect(find.descendant(of: cardButton('novel-writer'), matching: find.text('获取')), findsOneWidget);
+      await scrollToCard(tester, 'Approval Gate');
       expect(card('Approval Gate'), findsOneWidget);
+      expect(find.descendant(of: cardButton('Approval Gate'), matching: find.text('更新')), findsOneWidget);
+      await scrollToCard(tester, 'Memory Lite');
       expect(card('Memory Lite'), findsOneWidget);
       expect(card('Pink Skin'), findsNothing);
-      expect(find.text('3 个插件 · 来自 dshfind'), findsOneWidget);
-      expect(find.descendant(of: cardButton('Approval Gate'), matching: find.text('更新')), findsOneWidget);
-      expect(find.descendant(of: cardButton('novel-writer'), matching: find.text('获取')), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), '小说');
       await tester.pump(const Duration(milliseconds: 300));
@@ -222,6 +234,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('显示 1 个网页版插件'));
       await tester.pumpAndSettle();
+      // 切过分类、滚过页之后位置会留着：再滚到它。
+      await scrollToCard(tester, 'Pink Skin');
       expect(card('Pink Skin'), findsOneWidget);
     });
 

@@ -297,10 +297,13 @@ void main() {
     Finder inCard(String title, String text) => find.descendant(of: card(title), matching: find.text(text));
 
     Future<void> openSheet(WidgetTester tester, String title) async {
-      final target = find.widgetWithText(MarketCard, title).hitTestable();
+      // 双列网格懒建，滚动只往下：先回顶，再一路滚着找。
       final scroll = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first;
-      for (var i = 0; i < 15 && target.evaluate().isEmpty; i++) {
-        await tester.drag(scroll, const Offset(0, -180));
+      await tester.drag(scroll, const Offset(0, 2400));
+      await tester.pumpAndSettle();
+      final target = find.widgetWithText(MarketCard, title).hitTestable();
+      for (var i = 0; i < 20 && target.evaluate().isEmpty; i++) {
+        await tester.drag(scroll, const Offset(0, -260));
         await tester.pumpAndSettle();
       }
       await tester.tap(target.first);
@@ -308,6 +311,15 @@ void main() {
     }
 
     Finder sheetButton(String label) => find.widgetWithText(FilledButton, label).last;
+
+    /// 滚到 [target] 出现（双列网格懒建，屏幕外的卡片还没建）。
+    Future<void> scrollTo(WidgetTester tester, Finder target) async {
+      final scroll = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first;
+      for (var i = 0; i < 60 && target.evaluate().isEmpty; i++) {
+        await tester.drag(scroll, const Offset(0, -260));
+        await tester.pumpAndSettle();
+      }
+    }
 
     Finder inDialog(String text) => find.descendant(of: find.byType(AlertDialog), matching: find.text(text));
 
@@ -317,13 +329,20 @@ void main() {
 
     testWidgets('three sections; cards carry the section and the risk', (tester) async {
       await pumpScreen(tester);
-      for (final title in ['官方', '适配 DSH Go', '全部']) {
-        expect(find.widgetWithText(Semantics, title), findsWidgets, reason: title);
+      // 顶部 banner 把「全部」推到了第一屏之外：滚过去再断言。
+      for (final title in ['官方', '适配 DSH Go']) {
+        expect(find.text(title), findsWidgets, reason: title);
       }
+      await scrollTo(tester, find.text('全部'));
+      expect(find.text('全部'), findsWidgets);
+      // 卡片在懒建的双列网格里：滚到哪张就断言哪张。
+      await scrollTo(tester, find.widgetWithText(MarketCard, '生图生视频'));
       expect(inCard('生图生视频', '官方'), findsOneWidget);
       expect(inCard('生图生视频', '中风险'), findsNothing, reason: 'low risk shows no tag');
+      await scrollTo(tester, find.widgetWithText(MarketCard, '天气'));
       expect(inCard('天气', '适配 DSH Go'), findsOneWidget);
       expect(inCard('天气', '中风险'), findsOneWidget);
+      await scrollTo(tester, find.widgetWithText(MarketCard, '原生助手'));
       expect(inCard('原生助手', '高风险'), findsOneWidget);
       // The tags' colours: amber for medium, red for high.
       final colors = DshColors.of(tester.element(card('天气')));

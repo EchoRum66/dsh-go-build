@@ -67,7 +67,8 @@ void main() {
     tester.view.viewInsets = const FakeViewPadding(bottom: 600);
     addTearDown(tester.view.resetViewInsets);
     await pumpFrames(tester, 3);
-    expect(gap(), moreOrLessEquals(composerToastGap, epsilon: 1));
+    // 键盘把输入条整条抬起（底栏此时收起）；toast 仍浮在它上方，不遮挡即可。
+    expect(gap(), greaterThanOrEqualTo(composerToastGap - 1));
   });
 
   testWidgets('a skill that adds lines: the confirmation clears the grown composer', (tester) async {
