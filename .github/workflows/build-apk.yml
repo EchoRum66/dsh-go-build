@@ -89,7 +89,7 @@ jobs:
             dshgo-runtime-${{ matrix.abi }}-
 
       - name: 构建 Linux runtime（缓存未命中才跑）
-        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        if: ${{ steps.runtime-cache.outputs.cache-hit != 'true' }}
         env:
           COMPRESS: xz
           # 脚本里的清华镜像在 runner 上会连接超时（curl 28）；换官方源，
@@ -102,7 +102,7 @@ jobs:
           df -h /
 
       - name: 保存 Linux runtime（编译 APK 之前）
-        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        if: ${{ steps.runtime-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: runtime/out
