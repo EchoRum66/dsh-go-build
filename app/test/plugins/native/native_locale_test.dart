@@ -83,7 +83,7 @@ void main() {
     });
   }
 
-  testWidgets('a system language change while paused: the new stream closes after the grace', (tester) async {
+  testWidgets('默认中文：系统语言变化不重建 stream，away 期间仍按 grace 关闭', (tester) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     tester.binding.platformDispatcher.localesTestValue = const [Locale('zh', 'CN')];
     addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
@@ -102,9 +102,9 @@ void main() {
     tester.binding.platformDispatcher.localesTestValue = const [Locale('en', 'US')];
     tester.binding.handleLocaleChanged();
     await tester.pump();
-    final current = stream.read()!;
-    expect(current, isNot(same(first)));
-    await closesAfterGrace(tester, bridge, current);
+    // 默认中文：插件语言不跟系统走，stream 不重建。
+    expect(stream.read(), same(first));
+    await closesAfterGrace(tester, bridge, first);
     stream.close();
     container.dispose();
     await tester.pump();
@@ -141,7 +141,7 @@ void main() {
     stream.close();
   });
 
-  test('following the system: a system language change is heard', () async {
+  test('默认中文：系统语言变化不影响插件语言', () async {
     final binding = TestWidgetsFlutterBinding.instance;
     binding.platformDispatcher.localesTestValue = const [Locale('zh', 'CN')];
     addTearDown(binding.platformDispatcher.clearLocalesTestValue);
@@ -154,7 +154,8 @@ void main() {
     binding.platformDispatcher.localesTestValue = const [Locale('en', 'US')];
     binding.handleLocaleChanged();
     await _settle();
-    expect(locale.read(), 'en');
+    // 没在设置里选过语言：一律中文，系统换语言也不动。
+    expect(locale.read(), 'zh-CN');
     locale.close();
   });
 }
