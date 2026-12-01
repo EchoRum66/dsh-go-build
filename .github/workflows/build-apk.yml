@@ -21,8 +21,12 @@ jobs:
         include:
           - flavor: arm64
             abi: arm64-v8a
+            ubuntu_arch: arm64
+            ubuntu_sha: a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2
           - flavor: x64
             abi: x86_64
+            ubuntu_arch: amd64
+            ubuntu_sha: e77b6f10c2590cef872b33ee9f635a0e3fd1f57fb074c0e52b5c7f56147a0c86
     steps:
       - uses: actions/checkout@v4
 
@@ -85,6 +89,31 @@ jobs:
           restore-keys: |
             dshgo-${{ matrix.flavor }}-${{ runner.os }}-
             dshgo-${{ runner.os }}-
+
+      - name: 预置 ubuntu-base（脚本里的清华镜像在 runner 上会连接超时）
+        run: |
+          set -euo pipefail
+          name="ubuntu-base-24.04.5-base-${{ matrix.ubuntu_arch }}.tar.gz"
+          dir="runtime/.cache/ubuntu/24.04.5"
+          mkdir -p "$dir"
+          want="${{ matrix.ubuntu_sha }}"
+          if [ -f "$dir/$name" ] && echo "$want  $dir/$name" | sha256sum -c - >/dev/null 2>&1; then
+            echo "缓存里已有 $name"
+            exit 0
+          fi
+          for base in \
+            "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release" \
+            "https://mirrors.aliyun.com/ubuntu-cdimage/ubuntu-base/releases/24.04/release" \
+            "https://mirrors.tuna.tsinghua.edu.cn/ubuntu-cdimage/ubuntu-base/releases/24.04/release"; do
+            echo "try $base/$name"
+            if curl -fL --retry 2 --retry-delay 2 --connect-timeout 20 -o "$dir/$name.part" "$base/$name"; then
+              mv "$dir/$name.part" "$dir/$name"
+              break
+            fi
+          done
+          rm -f "$dir/$name.part"
+          echo "$want  $dir/$name" | sha256sum -c -
+          ls -lh "$dir/$name"
 
       - name: 构建 Linux runtime（rootfs + proot，打进 APK 的环境）
         env:
