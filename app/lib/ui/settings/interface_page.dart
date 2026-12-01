@@ -145,6 +145,14 @@ class InterfacePage extends ConsumerWidget {
               value: settings.chatOverlay,
               onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setChatOverlay(v)),
             ),
+            // 壁纸只铺对话页：其余页面用页面本色，背景太花时用。
+            SettingsSwitchTile(
+              key: const ValueKey('wallpaper-chat-only'),
+              title: '${l10n.wallpaperTitle} · ${l10n.hubSettingsChat}',
+              subtitle: l10n.wallpaperFooter,
+              value: settings.wallpaperChatOnly,
+              onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setWallpaperChatOnly(v)),
+            ),
           ],
         ),
         ValueListenableBuilder(

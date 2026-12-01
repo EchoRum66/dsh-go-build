@@ -38,6 +38,7 @@ import '../../theme/theme.dart';
 import '../settings_widgets.dart';
 import 'app_icon_picker.dart';
 import 'appearance_page.dart';
+import 'launch_gallery_row.dart';
 
 /// The card's rows.
 class LaunchScreenSection extends ConsumerStatefulWidget {
@@ -98,6 +99,8 @@ class _LaunchScreenSectionState extends ConsumerState<LaunchScreenSection> {
               ? () => unawaited(showLaunchEditor(context, custom))
               : () {},
         ),
+        // 存下的几套：横滑卡片，点一张就用它，× 删掉（P4 多套启动画面）。
+        const LaunchGalleryRow(),
         ExpandReveal(
           open: on,
           child: Column(

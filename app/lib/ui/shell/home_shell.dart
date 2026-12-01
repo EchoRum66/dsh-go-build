@@ -19,6 +19,7 @@ import '../../state/android_features.dart';
 import '../../state/drawer_view_state.dart' show drawerSelectionProvider;
 import '../../state/quick_panel_state.dart';
 import '../../state/sessions_state.dart' show currentSessionProvider;
+import '../../state/settings_state.dart' show settingsProvider;
 import '../bots/bot_alerts.dart';
 import '../chat/chat_screen.dart';
 import '../chat/composer_toast.dart' show composerToastGap;
@@ -45,8 +46,7 @@ import '../tavern/tavern_intake.dart';
 import '../star/star_prompt_host.dart';
 import '../theme/theme.dart';
 import '../update/update_launch_check.dart';
-import '../wallpaper/wallpaper_backdrop.dart';
-import '../web/dsh_web_launcher.dart';
+import '../wallpaper/wallpaper_backdrop.dart';import '../web/dsh_web_launcher.dart';
 import 'adaptive/adaptive_layout.dart';
 import 'adaptive/adaptive_rail.dart';
 import 'adaptive/adaptive_scaffold.dart';
@@ -334,7 +334,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
           child: AnnotatedRegion<SystemUiOverlayStyle>(
             value: dshSystemOverlay(Theme.of(context).brightness),
             // 首页 / 对话 and the drawer: the custom wallpaper when one is in use.
-            child: WallpaperBackdrop(
+            // 只作用于对话页时（设置 → 界面），这里不铺，交给 ChatScreen 自己。
+            child: _MaybeBackdrop(
+              on: !ref.watch(settingsProvider.select((s) => s.wallpaperChatOnly)),
               child: _DrawerNoticeTheme(
                 drawer: _drawer,
                 identityBar: _identityBar,
@@ -467,6 +469,17 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
       ),
     );
   }
+}
+
+/// 壁纸铺不铺这一页：`on` false 时原样返回（页面本色）。
+class _MaybeBackdrop extends StatelessWidget {
+  const _MaybeBackdrop({required this.on, required this.child});
+
+  final bool on;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => on ? WallpaperBackdrop(child: child) : child;
 }
 
 /// While the drawer is pulled over, notices (floating SnackBars without a

@@ -28,6 +28,7 @@ class AppSettings {
     this.visualReplies = true,
     this.composerStrip = true,
     this.chatOverlay = true,
+    this.wallpaperChatOnly = false,
     this.customProviderIds = const {},
     this.loaded = false,
   });
@@ -82,6 +83,9 @@ class AppSettings {
   /// 触摸串味，插件改从「插件」页与「＋」面板进入。
   final bool chatOverlay;
 
+  /// 壁纸只铺在对话页，其余页面用页面本色（背景太花时用）。
+  final bool wallpaperChatOnly;
+
   /// Custom providers created on the local engine whose key is kept on the
   /// phone ([ProviderKeyVault]). Known at launch, before the engine runs, so
   /// the first-run gate can tell "has a model to talk to" without it.
@@ -109,6 +113,7 @@ class AppSettings {
     bool? visualReplies,
     bool? composerStrip,
     bool? chatOverlay,
+    bool? wallpaperChatOnly,
     Set<String>? customProviderIds,
     bool? loaded,
   }) => AppSettings(
@@ -127,6 +132,7 @@ class AppSettings {
     visualReplies: visualReplies ?? this.visualReplies,
     composerStrip: composerStrip ?? this.composerStrip,
     chatOverlay: chatOverlay ?? this.chatOverlay,
+    wallpaperChatOnly: wallpaperChatOnly ?? this.wallpaperChatOnly,
     customProviderIds: customProviderIds ?? this.customProviderIds,
     loaded: loaded ?? this.loaded,
   );
@@ -155,6 +161,7 @@ class SettingsController extends Notifier<AppSettings> {
   static const _visualRepliesKey = 'visual_replies';
   static const _composerStripKey = 'composer_plugin_strip';
   static const _chatOverlayKey = 'chat_plugin_overlay';
+  static const _wallpaperChatOnlyKey = 'wallpaper_chat_only';
   static const _secure = AppSecureStorage();
   late Future<void> _loaded;
 
@@ -205,6 +212,7 @@ class SettingsController extends Notifier<AppSettings> {
       visualReplies: prefs.getBool(_visualRepliesKey) ?? true,
       composerStrip: prefs.getBool(_composerStripKey) ?? false,
       chatOverlay: prefs.getBool(_chatOverlayKey) ?? false,
+      wallpaperChatOnly: prefs.getBool(_wallpaperChatOnlyKey) ?? false,
       customProviderIds: providerIds,
       loaded: true,
     );
@@ -323,6 +331,13 @@ class SettingsController extends Notifier<AppSettings> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_chatOverlayKey, value);
     state = state.copyWith(chatOverlay: value);
+  }
+
+  /// 壁纸只铺在对话页（其余页面用页面本色）。
+  Future<void> setWallpaperChatOnly(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_wallpaperChatOnlyKey, value);
+    state = state.copyWith(wallpaperChatOnly: value);
   }
 
   Future<void> setWebPhoneLayout(bool value) async {    final prefs = await SharedPreferences.getInstance();

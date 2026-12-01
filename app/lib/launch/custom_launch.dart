@@ -267,6 +267,102 @@ class CustomLaunch {
       Object.hash(kind, path, poster, width, height, fit, backdrop, edge, zoom, alignX, alignY, on, bytes, durationMs);
 }
 
+/// 用户存下的几套启动画面：`launch_gallery` 里 `{items, current}`。每套就是
+/// 一份 [CustomLaunch]（文件各自在 `<support>/launch/` 下，名字不一），
+/// `current` 按 path 认正在用的那套。旧版本只存了一套（[CustomLaunch.prefsKey]），
+/// 第一次读时并进来。
+class LaunchGallery {
+  const LaunchGallery({this.items = const [], this.current});
+
+  static const prefsKey = 'launch_gallery';
+
+  final List<CustomLaunch> items;
+
+  /// 正在用的那一套的 path；null：用默认启动画面。
+  final String? current;
+
+  /// 最多存几套（再多手机里也放不下）。
+  static const maxItems = 12;
+
+  CustomLaunch? get active {
+    final path = current;
+    if (path == null) return null;
+    for (final item in items) {
+      if (item.path == path) return item;
+    }
+    return null;
+  }
+
+  LaunchGallery withItem(CustomLaunch custom, {bool select = true}) {
+    final next = [
+      for (final item in items)
+        if (item.path != custom.path) item,
+      custom,
+    ];
+    return LaunchGallery(
+      items: List.unmodifiable(next.length > maxItems ? next.sublist(next.length - maxItems) : next),
+      current: select ? custom.path : current,
+    );
+  }
+
+  LaunchGallery without(String path) => LaunchGallery(
+    items: List.unmodifiable([
+      for (final item in items)
+        if (item.path != path) item,
+    ]),
+    current: current == path ? null : current,
+  );
+
+  LaunchGallery selecting(String? path) => LaunchGallery(items: items, current: path);
+
+  static Future<LaunchGallery> load() async {
+    final store = await SharedPreferences.getInstance();
+    final raw = store.getString(prefsKey);
+    if (raw != null) {
+      try {
+        final json = jsonDecode(raw);
+        if (json is Map) {
+          final items = <CustomLaunch>[];
+          final listed = json['items'];
+          if (listed is List) {
+            for (final entry in listed) {
+              final custom = CustomLaunch.fromJson(entry);
+              // 文件没了的那套不再列出（用户自己删过、或系统清理过）。
+              if (custom != null && File(custom.path).existsSync()) items.add(custom);
+            }
+          }
+          final current = json['current'];
+          final gallery = LaunchGallery(
+            items: List.unmodifiable(items),
+            current: current is String && items.any((c) => c.path == current) ? current : null,
+          );
+          return gallery;
+        }
+      } catch (_) {
+        // 读不出来：当作还没存过。
+      }
+    }
+    // 旧版本的一套：并进来。
+    final legacy = await CustomLaunch.load(store);
+    if (legacy == null) return const LaunchGallery();
+    final gallery = LaunchGallery(items: [legacy], current: legacy.on ? legacy.path : null);
+    await gallery.save();
+    await store.remove(CustomLaunch.prefsKey);
+    return gallery;
+  }
+
+  Future<void> save() async {
+    final store = await SharedPreferences.getInstance();
+    await store.setString(
+      prefsKey,
+      jsonEncode({
+        'items': [for (final item in items) item.toJson()],
+        'current': current,
+      }),
+    );
+  }
+}
+
 /// The Android launch window's colours (res/values{,-night}/colors.xml `launch_background_*`)
 /// and the wordmark's ink on them. Fixed like the window itself: a palette or theme chosen in
 /// the app doesn't reach the system's launch window. test/launch/launch_colors_test.dart reads

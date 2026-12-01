@@ -1,5 +1,5 @@
-// 设置 › 主题 › 启动画面: the user's own launch screen (lib/launch/custom_launch.dart), and
-// whether it is the one in use.
+// 设置 › 主题 › 启动画面: the user's own launch screens (lib/launch/custom_launch.dart):
+// 存下的几套（launchGalleryProvider）、正在用的那一套（customLaunchProvider）。
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,30 +8,77 @@ import '../launch/launch_import.dart';
 
 final launchImportProvider = Provider<LaunchImport>((ref) => LaunchImport());
 
-/// The stored custom launch screen (null: none chosen yet).
-final customLaunchProvider = AsyncNotifierProvider<CustomLaunchController, CustomLaunch?>(CustomLaunchController.new);
+/// 存下的全部几套；[LaunchGallery.active] 是正在用的那套。
+final launchGalleryProvider = AsyncNotifierProvider<LaunchGalleryController, LaunchGallery>(
+  LaunchGalleryController.new,
+);
+
+class LaunchGalleryController extends AsyncNotifier<LaunchGallery> {
+  @override
+  Future<LaunchGallery> build() => LaunchGallery.load();
+
+  /// 记下一份（通常在 [CustomLaunchController.choose] 之后）。
+  Future<void> replace(LaunchGallery gallery) async {
+    state = AsyncData(gallery);
+    await gallery.save();
+  }
+
+  /// 用 [path] 那一套；null：回到默认启动画面。
+  Future<void> select(String? path) async {
+    final gallery = state.value;
+    if (gallery == null) return;
+    if (path != null && !gallery.items.any((c) => c.path == path)) return;
+    if (gallery.current == path) return;
+    await replace(gallery.selecting(path));
+  }
+
+  /// 删掉一套（文件一起删）。
+  Future<void> remove(String path) async {
+    final gallery = state.value;
+    if (gallery == null) return;
+    final gone = gallery.items.where((c) => c.path == path).firstOrNull;
+    await replace(gallery.without(path));
+    if (gone != null) await LaunchImport.removeFiles(gone);
+  }
+}
+
+/// The stored custom launch screen in use (null: the default one).
+final customLaunchProvider = AsyncNotifierProvider<CustomLaunchController, CustomLaunch?>(
+  CustomLaunchController.new,
+);
 
 class CustomLaunchController extends AsyncNotifier<CustomLaunch?> {
   @override
-  Future<CustomLaunch?> build() => CustomLaunch.load();
+  Future<CustomLaunch?> build() async {
+    final gallery = await ref.watch(launchGalleryProvider.future);
+    return gallery.active;
+  }
 
-  /// The system picker; the pick becomes the launch screen in use. Null when it did, else why not
-  /// ([LaunchImportProblem.cancelled] included).
+  LaunchGallery? get _gallery => ref.read(launchGalleryProvider).value;
+
+  /// The system picker; the pick is added to the gallery and becomes the one in use. Null when it
+  /// did, else why not ([LaunchImportProblem.cancelled] included).
   Future<LaunchImportProblem?> choose() async {
-    final previous = state.value;
+    final gallery = _gallery;
+    final previous = gallery?.active ?? state.value;
     final (custom, problem) = await ref.read(launchImportProvider).pick(previous: previous);
     if (custom == null) return problem ?? LaunchImportProblem.unreadable;
-    await _store(custom);
-    // Only now: until the new choice is saved, the old files are the one the next launch reads.
-    await LaunchImport.removeFiles(previous, except: custom);
+    final next = (gallery ?? const LaunchGallery()).withItem(custom);
+    await ref.read(launchGalleryProvider.notifier).replace(next);
+    state = AsyncData(next.active);
     return null;
   }
 
   /// The custom one in use (true) or the default (false); the file stays either way.
   Future<void> use(bool custom) async {
-    final current = state.value;
-    if (current == null || current.on == custom) return;
-    await _store(current.copyWith(on: custom));
+    final gallery = _gallery ?? const LaunchGallery();
+    final current = gallery.active ?? state.value;
+    if (current == null) return;
+    final target = custom ? current.path : null;
+    if (gallery.current == target) return;
+    final next = gallery.selecting(target);
+    await ref.read(launchGalleryProvider.notifier).replace(next);
+    state = AsyncData(next.active);
   }
 
   Future<void> setFit(LaunchFit fit) async {
@@ -59,8 +106,11 @@ class CustomLaunchController extends AsyncNotifier<CustomLaunch?> {
     );
   }
 
+  /// 改了当前那一套的摆法：写回它在库里的那一项，正在用的还是它。
   Future<void> _store(CustomLaunch custom) async {
-    state = AsyncData(custom);
-    await CustomLaunch.save(custom);
+    final gallery = _gallery;
+    final next = (gallery ?? LaunchGallery(items: [custom])).withItem(custom, select: false);
+    await ref.read(launchGalleryProvider.notifier).replace(next);
+    state = AsyncData(next.active);
   }
 }

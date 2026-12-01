@@ -1975,7 +1975,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     final overlayOn = ref.watch(settingsProvider.select((s) => s.chatOverlay));
 
     Widget backdrop(Widget child) {
-      final framed = widget.backdrop ? WallpaperBackdrop(child: child) : child;
+      // 壁纸只作用于对话页时，首页那层不铺，由这里兜住。
+      final own = widget.backdrop || ref.watch(settingsProvider.select((s) => s.wallpaperChatOnly));
+      final framed = own ? WallpaperBackdrop(child: child) : child;
       return _toTop == null ? framed : PrimaryScrollController(controller: _toTop, child: framed);
     }
 
