@@ -25,9 +25,24 @@ jobs:
 
       - name: Android SDK 组件
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" \
-                     "cmake;3.22.1" "ndk;28.2.13676358"
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SM="$(command -v sdkmanager || true)"
+          if [ -z "$SM" ]; then
+            for cand in "$SDK/cmdline-tools/latest/bin/sdkmanager" \
+                        "$SDK/cmdline-tools/bin/sdkmanager" \
+                        "$SDK/tools/bin/sdkmanager"; do
+              [ -x "$cand" ] && SM="$cand" && break
+            done
+          fi
+          echo "ANDROID_SDK_ROOT=$SDK"
+          echo "sdkmanager=$SM"
+          [ -n "$SM" ] || { echo "找不到 sdkmanager"; ls "$SDK" || true; exit 1; }
+          yes | "$SM" --licenses > /dev/null 2>&1 || true
+          "$SM" "platform-tools" "platforms;android-36" "build-tools;36.0.0" \
+                "cmake;3.22.1" "ndk;28.2.13676358"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
 
       - name: deps
         working-directory: app
