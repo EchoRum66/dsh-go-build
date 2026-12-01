@@ -34,6 +34,8 @@ import '../../../state/phone_state.dart';
 import '../../../state/session_modes.dart';
 import '../../../state/settings_state.dart';
 import '../../../state/system_actions_state.dart';
+import '../../../ui_config/ui_config_model.dart';
+import '../../../ui_config/ui_config_state.dart';
 import '../../common/app_sheet.dart';
 import '../../common/list_page_row.dart';
 import '../../common/risk_notice.dart';
@@ -43,6 +45,7 @@ import '../../features/feature_format.dart';
 import '../../features/permission_page.dart' show confirmPermission, writePermissionDefault;
 import '../../phone/phone_control_screen.dart' show PhoneConfirmModeText;
 import '../../phone/system_actions_page.dart';
+import '../../plugins/native/composer_capsules.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../new_chat_options.dart' show effectiveNewChatPermission;
@@ -164,6 +167,7 @@ class _PlusRoot extends ConsumerWidget {
           ),
         ),
         const _PluginTools(),
+        if (sessionId != null) _QuickActions(sessionId: sessionId),
         if (sessionId != null) ...[const SizedBox(height: 16), _ThisChatCard(sessionId: sessionId)],
         if (phoneOn) ...[const SizedBox(height: 24), const _PhoneCard()],
         if (ref.watch(operatingSystemProvider) == 'ohos' &&
@@ -177,39 +181,163 @@ class _PlusRoot extends ConsumerWidget {
   }
 }
 
-/// Plugins' tools on the attachment tiles' grid, four to a row; nothing without any.
-class _PluginTools extends ConsumerWidget {
+/// Plugins' tools on the attachment tiles' grid: four a row, two rows a page,
+/// six a plugin and twenty-four in all; what does not fit pages sideways
+/// (the dots under the grid say which page is up).
+class _PluginTools extends ConsumerStatefulWidget {
   const _PluginTools();
+
+  static const _perRow = 4;
+  static const _rowsPerPage = 2;
+  static const _perPage = _perRow * _rowsPerPage;
+
+  @override
+  ConsumerState<_PluginTools> createState() => _PluginToolsState();
+}
+
+class _PluginToolsState extends ConsumerState<_PluginTools> {
+  final _pages = PageController();
+  int _page = 0;
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  /// 一格的高度：方块的上下留白、方块本身、方块与名字之间、名字一行。
+  /// 名字那一行跟系统字号走，放大字号时这一页也不会把名字切掉。
+  double _tileHeight(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelLarge!;
+    final line = (style.height ?? 1.25) * MediaQuery.textScalerOf(context).scale(style.fontSize ?? 14);
+    return 20 + PlusPanelMetrics.square + 8 + line;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tools = ref.watch(nativeComposerToolsProvider);
+    if (tools.isEmpty) return const SizedBox.shrink();
+    final pages = (tools.length / _PluginTools._perPage).ceil();
+    final rows = pages > 1 ? _PluginTools._rowsPerPage : (tools.length / _PluginTools._perRow).ceil();
+    final tile = _tileHeight(context);
+    final gap = PlusPanelMetrics.gap;
+    Widget grid(int page) => Column(
+      spacing: gap,
+      children: [
+        for (var row = 0; row < rows; row++)
+          Row(
+            spacing: gap,
+            children: [
+              for (var column = 0; column < _PluginTools._perRow; column++)
+                Expanded(
+                  child: switch (page * _PluginTools._perPage + row * _PluginTools._perRow + column) {
+                    final i when i < tools.length => PlusTile(
+                      key: ValueKey('plus-tool|${tools[i].package}|${tools[i].id}'),
+                      icon: tools[i].icon ?? AppIcons.plugin,
+                      label: tools[i].label,
+                      tint: 1,
+                      onTap: () => Navigator.pop(context, NativeToolChoice(tools[i])),
+                    ),
+                    _ => const SizedBox.shrink(),
+                  },
+                ),
+            ],
+          ),
+      ],
+    );
+    return Padding(
+      key: const ValueKey('plus-plugin-tools'),
+      padding: const EdgeInsets.fromLTRB(PlusPanelMetrics.side, 16, PlusPanelMetrics.side, 0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: tile * rows + gap * (rows - 1),
+            child: pages == 1
+                ? grid(0)
+                : PageView.builder(
+                    controller: _pages,
+                    itemCount: pages,
+                    onPageChanged: (i) => setState(() => _page = i),
+                    itemBuilder: (context, page) => grid(page),
+                  ),
+          ),
+          if (pages > 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 6,
+                children: [
+                  for (var i = 0; i < pages; i++)
+                    SizedBox.square(
+                      key: ValueKey('plus-tools-page|$i'),
+                      dimension: 6,
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          shape: const StadiumBorder(),
+                          color: i == _page
+                              ? Theme.of(context).colorScheme.primary
+                              : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.18),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 快捷动作：原先压在输入条上沿的胶囊（ui.json 的 quickActions 与插件的
+/// composer.actions）收进这里，一行四项，点一下照旧插字或跑动作，面板随即
+/// 关掉。没有动作时什么都不画。
+class _QuickActions extends ConsumerWidget {
+  const _QuickActions({required this.sessionId});
+
+  final String sessionId;
 
   static const _perRow = 4;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tools = ref.watch(nativeComposerToolsProvider);
-    if (tools.isEmpty) return const SizedBox.shrink();
+    final quick = ref.watch(uiOverridesProvider.select((o) => o.config.quickActions)) ?? const <UiQuickAction>[];
+    final plugins = ref.watch(nativeComposerActionsProvider);
+    final items = composerCapsules(context, ref, sessionId: sessionId, quick: quick, plugins: plugins);
+    if (items.isEmpty) return const SizedBox.shrink();
     return Padding(
-      key: const ValueKey('plus-plugin-tools'),
+      key: const ValueKey('plus-quick-actions'),
       padding: const EdgeInsets.fromLTRB(PlusPanelMetrics.side, 16, PlusPanelMetrics.side, 0),
       child: Column(
-        spacing: PlusPanelMetrics.gap,
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var start = 0; start < tools.length; start += _perRow)
-            Row(
-              spacing: PlusPanelMetrics.gap,
-              children: [
-                for (var i = start; i < start + _perRow; i++)
-                  Expanded(
-                    child: i < tools.length
-                        ? PlusTile(
-                            key: ValueKey('plus-tool|${tools[i].package}|${tools[i].id}'),
-                            icon: tools[i].icon ?? AppIcons.plugin,
-                            label: tools[i].label,
-                            tint: 1,
-                            onTap: () => Navigator.pop(context, NativeToolChoice(tools[i])),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-              ],
+          for (var start = 0; start < items.length; start += _perRow)
+            Padding(
+              padding: const EdgeInsets.only(bottom: PlusPanelMetrics.gap),
+              child: Row(
+                spacing: PlusPanelMetrics.gap,
+                children: [
+                  for (var i = start; i < start + _perRow; i++)
+                    Expanded(
+                      child: i < items.length
+                          ? PlusTile(
+                              key: ValueKey('plus-action|${items[i].id}'),
+                              icon: items[i].icon ?? AppIcons.plugin,
+                              label: items[i].label,
+                              tint: 3,
+                              onTap: () {
+                                final run = items[i].onTap;
+                                Navigator.pop(context);
+                                run();
+                              },
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                ],
+              ),
             ),
         ],
       ),

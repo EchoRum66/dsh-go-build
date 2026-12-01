@@ -66,6 +66,9 @@ abstract final class NativeLimits {
   /// Composer buttons and message-menu items, per plugin.
   static const actionsPerPlugin = 2;
 
+  /// ＋ 面板里一个插件的工具数（各自一格，分页往下排）。
+  static const toolsPerPlugin = 6;
+
   /// Capsules above the composer, ui.json's included.
   static const capsulesTotal = 8;
 
@@ -81,8 +84,8 @@ abstract final class NativeLimits {
   /// A ＋ panel tool's name, under its tile.
   static const toolLabelMax = 8;
 
-  /// ＋ panel tools on the panel, every plugin's.
-  static const toolsTotal = 8;
+  /// ＋ panel tools on the panel, every plugin's (six a plugin, paged).
+  static const toolsTotal = 24;
 
   /// Plugins whose note follows one turn's footnote.
   static const turnNotesShown = 2;
@@ -485,9 +488,14 @@ NativePlugin _plugin(DshGoPlugin p, Set<String> features) {
     return runes.length <= max ? clean : String.fromCharCodes(runes.take(max));
   }
 
-  List<NativeAction> actions(NativeSurface surface, List<DshGoAction> declared, int labelMax) => [
+  List<NativeAction> actions(
+    NativeSurface surface,
+    List<DshGoAction> declared,
+    int labelMax, {
+    int perPlugin = NativeLimits.actionsPerPlugin,
+  }) => [
     for (final a
-        in declared.where((a) => a.ready && a.requires.every(features.contains)).take(NativeLimits.actionsPerPlugin))
+        in declared.where((a) => a.ready && a.requires.every(features.contains)).take(perPlugin))
       if (cut(a.label, labelMax) case final label when label.isNotEmpty)
         NativeAction(
           package: p.pkg,
@@ -537,7 +545,12 @@ NativePlugin _plugin(DshGoPlugin p, Set<String> features) {
 
   final composer = actions(NativeSurface.composerActions, p.composerActions, NativeLimits.capsuleLabelMax);
   final menu = actions(NativeSurface.messageActions, p.messageActions, NativeLimits.menuLabelMax);
-  final tools = actions(NativeSurface.composerTools, p.composerTools, NativeLimits.toolLabelMax);
+  final tools = actions(
+    NativeSurface.composerTools,
+    p.composerTools,
+    NativeLimits.toolLabelMax,
+    perPlugin: NativeLimits.toolsPerPlugin,
+  );
   final sessionActions = actions(NativeSurface.sessionActions, p.sessionActions, NativeLimits.menuLabelMax);
   final turnNotes = p.turnNotes.take(1).toList();
   return NativePlugin(
