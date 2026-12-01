@@ -8,8 +8,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../plugins/seams/seams.dart';
+import '../../../state/compose_inbox.dart';
 import '../../../state/sessions_state.dart';
 import '../../features/feature_widgets.dart' show openSessionInChat;
+import '../islands/island_attach.dart';
 import '../islands/island_view.dart';
 
 class SeatIslandView extends ConsumerWidget {
@@ -44,6 +46,14 @@ class SeatIslandView extends ConsumerWidget {
         final known = ref.read(sessionsProvider).value?.any((s) => s.sessionId == id) ?? false;
         if (!known || !context.mounted) return false;
         openSessionInChat(context, ref, id);
+        return true;
+      },
+      // 岛（网页）拍下的照片：对话页在时直接进它的草稿托盘；不在时送进新对话
+      // 的输入框队列，和分享进来的一路。
+      onAttach: (attachment) {
+        final sink = ref.read(islandAttachSinkProvider);
+        if (sink != null && sink(attachment)) return true;
+        ref.read(composeInboxProvider.notifier).push(ComposeRequest(attachments: [attachment]));
         return true;
       },
     );

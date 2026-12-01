@@ -76,6 +76,7 @@ import '../pets/pet_perch.dart';
 import '../pets/pet_stage.dart';
 import '../plugins/native/composer_strip.dart' show ComposerStripSlot;
 import '../plugins/native/native_composer_bar.dart';
+import '../plugins/islands/island_attach.dart' show islandAttachSinkProvider;
 import '../plugins/plugins_screen.dart' show PluginsScreen;
 import '../plugins/native/native_taps.dart' show NativeComposerHost, NativeComposerScope, runNativeAction;
 import '../plugins/seats/plugin_overlay_layer.dart';
@@ -415,6 +416,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // 网页岛拍的照片落到这个输入框（P0）：登记到全局，别的页面的岛没有接手
+    // 的人时由座位改用新对话的队列（seat_island.dart）。页面走了以后闭包里
+    // 的 mounted 为 false，座位据此回落。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(islandAttachSinkProvider.notifier).set(_attachFromIsland);
+    });
     _scheduleInteraction();
     ref.listenManual(currentSessionProvider, (_, _) => _scheduleInteraction());
     _voice = VoiceInputController(
@@ -1215,8 +1222,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     if (problem != null) _toast(problem);
   }
 
-  void _removeDraft(DraftAttachment a) {
-    setState(
+  /// 网页岛交上来的一张照片（`{t:'attach'}`）：进这个对话的草稿托盘，随后
+  /// 用户照常补一句话再发。收不下时返回 false，座位改送新对话队列。
+  bool _attachFromIsland(DraftAttachment attachment) {
+    if (!mounted) return false;
+    final before = _drafts.length;
+    _addDrafts([attachment]);
+    return _drafts.length > before;
+  }
+
+  void _removeDraft(DraftAttachment a) {    setState(
       () => _drafts = [
         for (final d in _drafts)
           if (d.id != a.id) d,

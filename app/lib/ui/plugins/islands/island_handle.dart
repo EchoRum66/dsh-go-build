@@ -310,6 +310,9 @@ class IslandHandle extends ChangeNotifier {
     }
   }
 
+  /// 岛把照片交上来之后的回执，和原生调用走同一个通道（`onNative`）。
+  Future<void> reply(Map<String, Object?> result) => _sendNativeResult(result);
+
   void _onMessage(String raw) {
     if (_phase == IslandPhase.closed || !_fromCurrentLoad(raw)) return;
     final message = parseIslandMessage(raw);
@@ -332,7 +335,7 @@ class IslandHandle extends ChangeNotifier {
       case IslandHit(:final rects):
         _hitRects = rects;
         notifyListeners();
-      case IslandLink() || IslandOpenSession():
+      case IslandLink() || IslandOpenSession() || IslandAttach():
         if (_phase == IslandPhase.ready) _request(message);
       case IslandNative(:final id, :final method, :final args):
         if (_phase != IslandPhase.ready) return;
@@ -344,7 +347,7 @@ class IslandHandle extends ChangeNotifier {
   /// has already left (a session hop's first half) is dropped. Messages
   /// without one are taken (nothing to check them against).
   bool _fromCurrentLoad(String raw) {
-    if (raw.length > IslandMessageLimits.maxBytes) return false;
+    if (raw.length > IslandMessageLimits.maxAttachBytes) return false;
     try {
       final json = jsonDecode(raw);
       final load = json is Map ? json['load'] : null;

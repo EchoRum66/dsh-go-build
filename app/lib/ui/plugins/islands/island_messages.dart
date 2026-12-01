@@ -107,9 +107,29 @@ final class IslandNative extends IslandMessage {
   final Map<String, Object?>? args;
 }
 
+/// The page hands a picture to the conversation's composer — a photo taken
+/// through `camera()`, or one the page made itself. [id] is the page's own
+/// request id, echoed back in the reply so its promise settles. [dataUrl] is a
+/// `data:image/…;base64,…` URL; [name] is the file name to show in the tray.
+final class IslandAttach extends IslandMessage {
+  const IslandAttach({required this.id, required this.dataUrl, this.name});
+  final int id;
+  final String dataUrl;
+  final String? name;
+}
+
 /// Limits on what the page may send.
 abstract final class IslandMessageLimits {
   static const maxBytes = 16 * 1024;
+
+  /// An `attach` message carries the picture itself, so it is allowed to be
+  /// far bigger than the rest; the picture's own limits (type, bytes) are
+  /// checked again when it is decoded (`attachmentProblem`).
+  static const maxAttachBytes = 12 * 1024 * 1024;
+
+  /// The data URL inside one (base64 of a photo, a little over its bytes).
+  static const maxDataUrl = 10 * 1024 * 1024;
+
   static const maxRects = 16;
   static const maxExtent = 100000.0;
   static const maxUrl = 2048;
@@ -119,7 +139,7 @@ abstract final class IslandMessageLimits {
 
 /// Null for anything that isn't a well-formed message of ours.
 IslandMessage? parseIslandMessage(String raw) {
-  if (raw.length > IslandMessageLimits.maxBytes) return null;
+  if (raw.length > IslandMessageLimits.maxAttachBytes) return null;
   final Object? json;
   try {
     json = jsonDecode(raw);
@@ -193,6 +213,14 @@ IslandMessage? parseIslandMessage(String raw) {
             }
           : null;
       return IslandNative(id: id, method: method, args: args);
+    case 'attach':
+      final id = json['i'];
+      if (id is! int || id < 0 || id > 0x7fffffff) return null;
+      final dataUrl = json['dataUrl'];
+      if (dataUrl is! String || dataUrl.length > IslandMessageLimits.maxDataUrl) return null;
+      // Only images ride in as attachments; files go through the picker.
+      if (!dataUrl.startsWith('data:image/')) return null;
+      return IslandAttach(id: id, dataUrl: dataUrl, name: text(json['name']));
   }
   return null;
 }

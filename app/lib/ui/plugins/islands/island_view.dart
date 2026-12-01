@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -10,6 +12,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../plugins/seams/seat_models.dart';
+import '../../../state/attachments.dart';
 import '../../common/app_dialog.dart';
 import '../../common/smooth_size.dart';
 import '../../theme/theme.dart';
@@ -60,6 +63,7 @@ class IslandView extends ConsumerStatefulWidget {
     this.panelMaxHeight = IslandPanelMetrics.maxHeight,
     this.insets = EdgeInsets.zero,
     this.onOpenSession,
+    this.onAttach,
     this.onReady,
   });
 
@@ -79,6 +83,10 @@ class IslandView extends ConsumerStatefulWidget {
   /// The plugin asked to open a conversation: open it natively when it
   /// exists (and say whether it did).
   final Future<bool> Function(String sessionId)? onOpenSession;
+
+  /// 网页把一张照片交给输入框（`{t:'attach'}`）：交给它就算收下，返回 false
+  /// 表示这一页没有对话可以放（输入框不在，或草稿已满）。
+  final bool Function(DraftAttachment attachment)? onAttach;
 
   /// The slot is on screen (probes: the bridge reported its occupancy).
   final ValueChanged<IslandHandle>? onReady;
@@ -252,8 +260,44 @@ class _IslandViewState extends ConsumerState<IslandView> {
         }
       case IslandOpenSession(:final sessionId):
         await widget.onOpenSession?.call(sessionId);
+      case IslandAttach(:final id, :final dataUrl, :final name):
+        await _takeAttach(id, dataUrl, name);
       default:
         break;
+    }
+  }
+
+  /// 岛交上来的照片：解码成草稿附件，交给这一页的输入框，然后回执给网页
+  /// （成功 / 没有输入框 / 图片不合格）。
+  Future<void> _takeAttach(int id, String dataUrl, String? name) async {
+    Future<void> answer(bool ok, {String? error}) async => _handle?.reply({
+      'i': id,
+      'ok': ok,
+      if (error != null) 'e': error,
+    });
+    try {
+      final comma = dataUrl.indexOf(',');
+      if (comma < 0) {
+        await answer(false, error: 'bad-data');
+        return;
+      }
+      final Uint8List bytes;
+      try {
+        bytes = base64Decode(dataUrl.substring(comma + 1));
+      } on FormatException {
+        await answer(false, error: 'bad-data');
+        return;
+      }
+      final attachment = DraftAttachment.sniff(name ?? '${appL10n.fileImageName}.jpg', bytes);
+      final problem = attachmentProblem(attachment);
+      if (problem != null) {
+        await answer(false, error: 'too-large');
+        return;
+      }
+      final taken = widget.onAttach?.call(attachment) ?? false;
+      await answer(taken, error: taken ? null : 'no-composer');
+    } catch (_) {
+      await answer(false, error: 'failed');
     }
   }
 
