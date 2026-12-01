@@ -61,6 +61,18 @@ jobs:
         working-directory: app
         run: flutter pub get
 
+      - name: 缓存 runtime 与 Gradle（第二次起显著加速）
+        uses: actions/cache@v4
+        with:
+          path: |
+            runtime/.cache
+            runtime/out
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: dshgo-${{ runner.os }}-${{ hashFiles('runtime/patches/pins.json', 'runtime/locks/**', 'app/pubspec.lock') }}
+          restore-keys: |
+            dshgo-${{ runner.os }}-
+
       - name: 构建 Linux runtime（rootfs + proot，打进 APK 的环境）
         env:
           COMPRESS: xz
