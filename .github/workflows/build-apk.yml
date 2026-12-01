@@ -2,9 +2,10 @@
 # dsh-go 与普通 Flutter 应用不同：APK 里要带一份 Linux runtime（rootfs + proot），
 # 由 runtime/build-runtime.sh 生成，再由 tooling/build-apk.sh 打进去。
 #
-# 两个 flavor 并行：
-#   arm64 → 真机（arm64-v8a）
-#   x64   → 模拟器（x86_64；rootfs 在模拟器上大概率起不来，见 verify 报告的口径）
+# 额度（私有仓库 2000 分钟/月）：
+# - runtime 只构建一次：actions/cache/restore 命中就直接用，未命中才跑脚本，
+#   紧接着 save（在编译 APK 之前，后面失败也留得住）。
+# - 日常 push 只出 arm64；需要模拟器时手动 workflow_dispatch，两边一起出。
 name: build-apk
 on:
   push:
@@ -13,6 +14,8 @@ on:
 
 jobs:
   build:
+    # push 只跑 arm64；dispatch 两个 flavor 都跑（要 x64 时手动触发）。
+    if: matrix.flavor == 'arm64' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
@@ -73,30 +76,48 @@ jobs:
         working-directory: app
         run: flutter pub get
 
-      - name: 缓存 runtime 与 Gradle（第二次起显著加速）
-        uses: actions/cache@v4
+      # ── Linux runtime：恢复 → 未命中才构建 → 立刻保存 ──────────────────
+      # 这套 rootfs 只跟 pins / locks 有关，跟 App 代码无关：一次构建，
+      # 后面每次出包都命中，额度才够用。
+      - name: 恢复 Linux runtime（rootfs + proot）
+        id: runtime-cache
+        uses: actions/cache/restore@v4
         with:
-          path: |
-            runtime/.cache
-            runtime/out
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: dshgo-${{ matrix.flavor }}-${{ runner.os }}-${{ hashFiles('runtime/patches/pins.json', 'runtime/locks/**', 'app/pubspec.lock') }}
+          path: runtime/out
+          key: dshgo-runtime-${{ matrix.abi }}-${{ hashFiles('runtime/patches/pins.json', 'runtime/locks/**') }}
           restore-keys: |
-            dshgo-${{ matrix.flavor }}-${{ runner.os }}-
-            dshgo-${{ runner.os }}-
+            dshgo-runtime-${{ matrix.abi }}-
 
-      - name: 构建 Linux runtime（rootfs + proot，打进 APK 的环境）
+      - name: 构建 Linux runtime（缓存未命中才跑）
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
         env:
           COMPRESS: xz
           # 脚本里的清华镜像在 runner 上会连接超时（curl 28）；换官方源，
-          # 下载到的 tarball 仍按脚本 PIN 表里的 sha256 校验。
+          # 下载物仍按脚本内 PIN 表的 sha256 校验。
           UBUNTU_MIRROR: https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release
         run: |
           set -euo pipefail
           bash runtime/build-runtime.sh ${{ matrix.abi }}
           ls -lh runtime/out/${{ matrix.abi }}/assets/runtime/ || true
           df -h /
+
+      - name: 保存 Linux runtime（编译 APK 之前）
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: runtime/out
+          key: ${{ steps.runtime-cache.outputs.cache-primary-key }}
+
+      - name: 缓存 Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: dshgo-gradle-${{ matrix.flavor }}-${{ runner.os }}-${{ hashFiles('app/pubspec.lock', 'app/android/**/*.gradle*') }}
+          restore-keys: |
+            dshgo-gradle-${{ matrix.flavor }}-${{ runner.os }}-
+            dshgo-gradle-${{ runner.os }}-
 
       - name: 构建 APK（侧载版，与官方包并存）
         run: |
