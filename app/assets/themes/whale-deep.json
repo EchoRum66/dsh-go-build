@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "user-whale-deep",
+  "name": "鲸盒·深海",
+  "title": { "zh": "鲸盒·深海", "en": "Whale Deep" },
+  "description": "深海蓝的底、鲸群游过的暗涌，和一点荧光。extends 极夜终端，只换颜色与圆角。",
+  "tags": ["深海", "蓝", "夜间"],
+  "extends": "terminal-noir",
+  "palette": {
+    "dark": {
+      "primary": "#2E6F8E",
+      "backdropTop": "#0B1B29",
+      "backdropBottom": "#06101A",
+      "userBubble": "#1E4A66",
+      "assistantBubble": "#12222F",
+      "glowPrimary": "#2E6F8E"
+    }
+  },
+  "shapes": {
+    "cardRadius": 18,
+    "composerRadius": 28,
+    "codeRadius": 18
+  },
+  "emptyState": {
+    "greeting": { "zh": "鲸盒", "en": "WhaleBox" }
+  }
+}

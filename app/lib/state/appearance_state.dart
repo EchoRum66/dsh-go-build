@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/l10n.dart';
+import '../themes/bundled_themes.dart';
 import '../themes/theme_library.dart';
 import '../themes/theme_pack.dart';
 import '../ui/theme/accent.dart';
@@ -85,13 +86,16 @@ class AppearanceController extends Notifier<AppearanceSettings> {
 
   Future<void> _load() async {
     try {
+      // 打包的「鲸盒·深海」先在磁盘上铺好，下面才读得到它。
+      await seedBundledThemes();
       final prefs = await SharedPreferences.getInstance();
       final source = AccentSource.values.asNameMap()[prefs.getString(_sourceKey)] ?? AccentSource.preset;
       state = AppearanceSettings(
         source: source,
         presetId: AppAccent.preset(prefs.getString(_presetKey)).id,
         customColor: prefs.getInt(_customKey) ?? AppearanceSettings.defaultCustom,
-        themePackId: prefs.getString(_themePackKey),
+        // 没选过主题包时默认用「鲸盒·深海」。
+        themePackId: prefs.getString(_themePackKey) ?? defaultThemePackId,
         loaded: true,
       );
     } catch (_) {
