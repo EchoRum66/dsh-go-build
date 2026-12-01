@@ -1,0 +1,112 @@
+# 一次性修基线：在 CI 用的 Flutter（3.47.7）+ 同一套 golden 字体下
+#   1) 重生成 pubspec.lock（让 `pub get --enforce-lockfile` 过）
+#   2) 重生成 l10n（让「Generated files are in sync」过）
+#   3) 重录指定范围的 goldens（底栏、市场双列改版后的 PNG）
+# 然后把结果提交回 main。跑完就可以删掉这个文件。
+#
+# 为什么必须在 runner 上做：本地是 Flutter 3.50.1，生成物与 3.47.7 不一致；
+# Windows 下 `flutter test` 连 shader 都编不过（impellerc 中文路径丢 include）。
+name: Fix baseline (lock / l10n / goldens)
+
+on:
+  workflow_dispatch:
+    inputs:
+      paths:
+        description: 'Test paths for --update-goldens (space-separated)'
+        type: string
+        required: false
+        default: 'test/chat test/plugins'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fix-baseline-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.47.7
+  NODE_VERSION: 24.22.1
+  TZ: Asia/Shanghai
+
+jobs:
+  fix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      DSH_TEST_FONT_DIR: /usr/share/fonts/opentype/noto
+      NOTO_CJK_VERSION: 1:20230817+repack1-3
+      NOTO_EMOJI_VERSION: v2.051
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      # 与 goldens.yml / ci.yml 同一套字体：字形版本不同，golden 就对不上。
+      - name: Install golden fonts
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          apt-get download "fonts-noto-cjk=$NOTO_CJK_VERSION" "fonts-noto-cjk-extra=$NOTO_CJK_VERSION"
+          for deb in fonts-noto-cjk*.deb; do dpkg-deb -x "$deb" unpacked; done
+          mkdir -p ~/test-fonts
+          cp unpacked/usr/share/fonts/opentype/noto/NotoSansCJK-{Regular,Bold,Light}.ttc ~/test-fonts/
+          curl -fsSL --retry 3 -o ~/test-fonts/NotoColorEmoji.ttf \
+            "https://raw.githubusercontent.com/googlefonts/noto-emoji/$NOTO_EMOJI_VERSION/fonts/NotoColorEmoji.ttf"
+          sudo install -Dm644 -t "$DSH_TEST_FONT_DIR" ~/test-fonts/NotoSansCJK-*.ttc
+          sudo install -Dm644 ~/test-fonts/NotoColorEmoji.ttf /usr/share/fonts/noto/NotoColorEmoji.ttf
+
+      - name: Flutter version (what this baseline is pinned to)
+        run: flutter --version
+
+      # 1) lock：用 3.47.7 重新解析，写回 pubspec.lock。
+      - name: Regenerate pubspec.lock
+        run: flutter pub get
+
+      # 2) l10n：3.47.7 的 gen-l10n 生成 lib/l10n/gen（与 ci.yml 的检查一致）。
+      - name: Regenerate l10n
+        run: python3 tool/l10n_merge.py
+
+      # 3) goldens：只跑受影响的几组。
+      - name: Update goldens
+        env:
+          GOLDEN_PATHS: ${{ inputs.paths }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, shlex, subprocess, sys
+          paths = shlex.split(os.environ.get('GOLDEN_PATHS') or '')
+          if not paths:
+              paths = ['test/chat', 'test/plugins']
+          print('updating goldens for:', paths)
+          sys.exit(subprocess.call(['flutter', 'test', '--no-pub', '--update-goldens',
+                                    '--concurrency=4', '--reporter', 'github', *paths]))
+          PY
+
+      - name: What changed
+        working-directory: ${{ github.workspace }}
+        run: git status --porcelain=v1 | sed -n '1,120p'
+
+      - name: Commit and push
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+            exit 0
+          fi
+          git commit -m "chore(ci): 按 Flutter ${FLUTTER_VERSION} 重生成 lock 与 l10n，并重录受影响的 goldens"
+          git push
