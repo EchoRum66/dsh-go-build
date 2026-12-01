@@ -28,6 +28,7 @@ import 'ui/common/keyboard_motion.dart';
 import 'ui/common/side_insets.dart';
 import 'ui/fx/bot_avatar/bot_avatar.dart' show BotAvatar;
 import 'ui/launch/launch_overlay.dart';
+import 'ui/plugins/islands/island_native_install.dart' show installIslandNativeHooks, islandRootNavigatorKey;
 import 'ui/shell/root_gate.dart';
 import 'ui/theme/theme.dart';
 import 'ui_config/ui_config_state.dart';
@@ -205,6 +206,8 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // 网页岛的通知 / 扫码 / 定位（island_native.dart 的桥）装上；只装一次。
+    installIslandNativeHooks(ref);
     ref.watch(companionAlwaysOnOwnerProvider);
     if (widget.home == null) ref.watch(remoteBackgroundProvider);
     // Only Android's native phone control knows her sessions.
@@ -244,6 +247,8 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
     return MaterialApp(
       title: AppInfo.name,
       debugShowCheckedModeBanner: false,
+      // 岛的扫码页从 WebView 的消息里推开，那里没有 BuildContext。
+      navigatorKey: islandRootNavigatorKey,
       theme: _light,
       darkTheme: _dark,
       themeMode: themeMode,
