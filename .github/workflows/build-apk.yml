@@ -63,6 +63,9 @@ jobs:
 
       - name: build apk (arm64)
         working-directory: app
+        env:
+          # 侧载版：包名加 .test，与官方 release 包并存安装，不覆盖现有 App
+          DSH_SIDE_BUILD: '1'
         run: |
           flutter build apk --release --flavor arm64 --target-platform android-arm64 \
             --split-debug-info=build/symbols \
@@ -72,7 +75,7 @@ jobs:
         run: |
           V=$(grep '^version:' app/pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
           mkdir -p out
-          cp app/build/app/outputs/flutter-apk/app-arm64-release.apk "out/dsh-go-v${V}-arm64.apk"
+          cp app/build/app/outputs/flutter-apk/app-arm64-release.apk "out/dsh-go-v${V}-arm64-side.apk"
           sha256sum out/*.apk
 
       - uses: actions/upload-artifact@v4
