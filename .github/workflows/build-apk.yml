@@ -171,7 +171,8 @@ jobs:
       # arm64 的侧载包每次 main 构建都覆盖到公开 Release：真机不需要 token，
       # 直接 releases/download/ci-latest/<apk> 就能拿到带 149MB rootfs 的安装包。
       - name: Publish the arm64 package to a public release
-        if: env.FLAVOR == 'arm64' && success()
+        # 未过虚拟测试一律不对外发；只有手动 dispatch 才会走到这里。
+        if: env.FLAVOR == 'arm64' && success() && github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
