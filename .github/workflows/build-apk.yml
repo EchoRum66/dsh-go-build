@@ -93,8 +93,8 @@ jobs:
         run: |
           set -o pipefail
           bash runtime/build-runtime.sh "$ABI" 2>&1 | tee "$RUNNER_TEMP/runtime-build.log" || {
-            # 失败时把最后几十行写进注解：Actions 日志要 token 才拿得到。
-            tail -60 "$RUNNER_TEMP/runtime-build.log" | sed -e 's/::/:/g' -e 's/%/%%/g' | while IFS= read -r line; do
+            # 失败时只把错误行写进注解（Actions 日志要 token 才拿得到，注解有上限 10 条）。
+            grep -iE "error|404|failed|mismatch|not found|sha256" "$RUNNER_TEMP/runtime-build.log" | tail -10 | sed -e 's/::/:/g' -e 's/%/%%/g' | while IFS= read -r line; do
               echo "::error file=runtime/build-runtime.sh::${line}"
             done
             exit 1
