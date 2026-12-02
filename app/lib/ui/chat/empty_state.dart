@@ -431,13 +431,17 @@ class ChatEmptyState extends StatelessWidget {
     TextStyle glyphStyle(double size, Color color) =>
         theme.textTheme.displaySmall!.copyWith(fontSize: size * scale, height: 1.1, color: color);
     return switch (emptySpec.heroStyle) {
+      // 没有主题包：鲸盒自己的插画；主题包保留它的鲸尾与取色。
+      ThemeHeroStyle.whale when themeStyle.pack == null => Image.asset(
+        'assets/whale/whale_hero.webp',
+        height: (compact ? 84 : 104) * scale,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.medium,
+      ),
       ThemeHeroStyle.whale => WhaleTail(
         still: true,
         height: (compact ? 30 : 40) * scale,
-        // Under a pack the tail takes the pack's colour; lifted on dark, where 0.4 sinks into the page.
-        color: themeStyle.pack == null
-            ? whaleColorFor(theme.brightness).withValues(alpha: 0.4)
-            : scheme.primary.withValues(alpha: theme.brightness == Brightness.dark ? 0.6 : 0.45),
+        color: scheme.primary.withValues(alpha: theme.brightness == Brightness.dark ? 0.6 : 0.45),
       ),
       ThemeHeroStyle.glyph when glyph != null => Text(glyph, style: glyphStyle(compact ? 32 : 40, scheme.primary)),
       ThemeHeroStyle.seal when glyph != null => Transform.rotate(
