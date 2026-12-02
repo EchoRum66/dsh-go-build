@@ -26,10 +26,10 @@ void main() {
       }
     });
 
-    test('the first Chinese or English system language decides; others are English', () {
+    test('with no choice made the app is Chinese, whatever the system language', () {
       expect(AppLocale.resolve(null, const [Locale('ja'), Locale('zh')]), AppLocale.zhCN);
-      expect(AppLocale.resolve(null, const [Locale('fr'), Locale('en')]), AppLocale.en);
-      expect(AppLocale.resolve(null, const [Locale('ja')]), AppLocale.en);
+      expect(AppLocale.resolve(null, const [Locale('fr'), Locale('en')]), AppLocale.zhCN);
+      expect(AppLocale.resolve(null, const [Locale('ja')]), AppLocale.zhCN);
       expect(AppLocale.resolve(null, const []), AppLocale.zhCN);
     });
   });
