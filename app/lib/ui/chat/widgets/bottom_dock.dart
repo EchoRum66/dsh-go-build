@@ -36,6 +36,10 @@ abstract final class BottomDockMetrics {
   /// 屏幕矮过这个（分屏、小窗、横屏一窄条）时底栏让位：输入条与消息
   /// 比导航重要，键盘弹起时同理。
   static const tightScreen = 520.0;
+
+  /// 底栏连同它下面的空气、以及与输入条之间的 12 间隙一共占掉的高度；
+  /// 侧栏靠它把底部几个键让到底栏之上（几何测试断言这一行）。
+  static const totalHeight = height + bottomAir + 12;
 }
 
 /// 底栏。键盘弹起（[MediaQuery.viewInsetsOf] 的底边不为零）时收成零高：

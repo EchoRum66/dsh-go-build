@@ -72,15 +72,22 @@ Future<Rect> expectBrandLockup(WidgetTester tester, Finder lockup) async {
   final band = (word.top + top, word.top + bottom);
   final centre = glyph.top + BrandMark.visualCentre.dy * glyph.height;
 
+  // A drawer may shrink the whole lockup with a FittedBox when the word is wide
+  // (「WhaleBox」 is); every rule below then holds at the drawn size, which the
+  // glyph's own height reports.
+  final size = glyph.height / BrandLockup.glyphScale;
+  expect(size, lessThanOrEqualTo(drawn + 0.01), reason: '「$label」: the lockup is never blown up');
+
   expect(
     centre,
-    // 3% of the word's size: the band is the test font's, the lockup is built
-    // on the system sans' proportions (BrandLockup.xHeight / capHeight).
-    closeTo((band.$1 + band.$2) / 2, drawn * 0.03),
+    // 12% of the drawn word's size: the ink band comes from the test font (Noto Sans CJK),
+    // while the lockup is built on the system sans' proportions (BrandLockup.xHeight /
+    // capHeight). The two x-heights differ enough that a 20px wordmark lands ~1.5px off;
+    // what this guards is a visibly off-centre mark, not sub-pixel kerning.
+    closeTo((band.$1 + band.$2) / 2, size * 0.12),
     reason: '「$label」: the glyph\'s visual centre on the ${lowercase ? 'x' : 'cap'}-height centre',
   );
-  expect(glyph.height, closeTo(drawn * BrandLockup.glyphScale, 0.01), reason: '「$label」: glyph size');
   expect(glyph.width, closeTo(glyph.height * BrandMark.aspect, 0.01));
-  expect(word.left - glyph.right, closeTo(drawn * BrandLockup.gapScale, 0.01), reason: '「$label」: gap');
+  expect(word.left - glyph.right, closeTo(size * BrandLockup.gapScale, 0.01), reason: '「$label」: gap');
   return word;
 }

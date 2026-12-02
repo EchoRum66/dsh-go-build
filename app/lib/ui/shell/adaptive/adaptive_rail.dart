@@ -10,6 +10,7 @@ import '../../../l10n/l10n.dart';
 import '../../../state/connection_state.dart' show hostNameProvider;
 import '../../../state/hosts_state.dart' show activeHostProvider;
 import '../../chat/chat_header.dart';
+import '../../chat/widgets/bottom_dock.dart' show BottomDockMetrics;
 import '../../common/status_dot.dart';
 import '../../remote/host_status.dart';
 import '../../theme/app_icons.dart';
@@ -53,8 +54,15 @@ class AdaptiveRail extends ConsumerWidget {
       MediaQuery.paddingOf(context).top + (ChatHeader.barHeightOf(context) - AdaptiveMetrics.key) / 2;
 
   /// Gap under the last key: the composer's (8 above the gesture bar, or the
-  /// screen edge, plus its own 8).
-  static double bottomOf(BuildContext context) => math.max(MediaQuery.paddingOf(context).bottom, 8) + 8;
+  /// screen edge, plus its own 8), plus the bottom dock when it is showing —
+  /// otherwise the keys sit on the dock.
+  static double bottomOf(BuildContext context) {
+    final base = math.max(MediaQuery.paddingOf(context).bottom, 8) + 8;
+    final docked =
+        MediaQuery.viewInsetsOf(context).bottom == 0 &&
+        MediaQuery.sizeOf(context).height >= BottomDockMetrics.tightScreen;
+    return base + (docked ? BottomDockMetrics.totalHeight : 0);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
