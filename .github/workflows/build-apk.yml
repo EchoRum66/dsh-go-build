@@ -9,6 +9,9 @@
 #   job 级 if 里不能引用 matrix（会让整份文件解析失败），所以拆成两个 job：
 #   arm64 上挂 YAML 锚点，x64 引用同一份 steps，flavor / ABI 走各自的 env。
 name: build-apk
+permissions:
+  contents: write
+
 on:
   push:
     branches: [ main ]
@@ -164,6 +167,19 @@ jobs:
           path: app/build/symbols
           retention-days: 14
           if-no-files-found: ignore
+
+      # arm64 的侧载包每次 main 构建都覆盖到公开 Release：真机不需要 token，
+      # 直接 releases/download/ci-latest/<apk> 就能拿到带 149MB rootfs 的安装包。
+      - name: Publish the arm64 package to a public release
+        if: env.FLAVOR == 'arm64' && success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=ci-latest
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||             gh release create "$tag" --repo "$GITHUB_REPOSITORY"               --title "CI sideload build"               --notes "Overwritten by every push to main. Contains the 149 MB Linux rootfs; install with adb install -r."               --prerelease
+          gh release upload "$tag" out/*.apk --repo "$GITHUB_REPOSITORY" --clobber
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/" >> "$GITHUB_STEP_SUMMARY"
 
   x64:
     # 只在手动 dispatch 时出（模拟器用）。
