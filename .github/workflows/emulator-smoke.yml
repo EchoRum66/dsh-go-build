@@ -3,11 +3,10 @@
 # 所以包从 build-apk 的最近一次成功 run 取，这里只负责装上去跑起来。
 name: emulator-smoke
 on:
+  workflow_run:
+    workflows: ["build-apk"]
+    types: [completed]
   workflow_dispatch:
-    inputs:
-      artifact_run_id:
-        description: '取哪个 build-apk run 的产物（留空 = 最近一次成功的）'
-        required: false
 
 jobs:
   smoke:
