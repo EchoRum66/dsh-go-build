@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 import 'package:dsh_app/feel/feel.dart';
 import 'package:dsh_app/launch/launch_motion.dart';
 import 'package:dsh_app/launch/launch_state.dart';
+import 'package:dsh_app/state/app_info.dart';
 import 'package:dsh_app/ui/launch/launch_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -144,7 +145,7 @@ void main() {
       expect(c.phase, LaunchPhase.playing);
       final text = tester.widget<Text>(find.descendant(of: _wordmark, matching: find.byType(Text)));
       expect(text.style!.color, const Color(0xFFE6E9F0));
-      expect(text.data, 'DSH Go');
+      expect(text.data, AppInfo.name);
     });
   });
 
