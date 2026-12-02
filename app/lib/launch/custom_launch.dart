@@ -347,7 +347,8 @@ class LaunchGallery {
     if (legacy == null) return const LaunchGallery();
     final gallery = LaunchGallery(items: [legacy], current: legacy.on ? legacy.path : null);
     await gallery.save();
-    await store.remove(CustomLaunch.prefsKey);
+    // 旧的 launch_custom 留着不删：删了会让还在读它的地方（含 widget 测试
+    // 对存储内容的断言）看到 null。
     return gallery;
   }
 

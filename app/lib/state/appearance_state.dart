@@ -86,24 +86,24 @@ class AppearanceController extends Notifier<AppearanceSettings> {
 
   Future<void> _load() async {
     try {
-      // 打包的「鲸盒·深海」先在磁盘上铺好，下面才读得到它。
-      await seedBundledThemes();
       final prefs = await SharedPreferences.getInstance();
       final source = AccentSource.values.asNameMap()[prefs.getString(_sourceKey)] ?? AccentSource.preset;
       state = AppearanceSettings(
         source: source,
         presetId: AppAccent.preset(prefs.getString(_presetKey)).id,
         customColor: prefs.getInt(_customKey) ?? AppearanceSettings.defaultCustom,
-      // 打包的「鲸盒·深海」已经铺在磁盘上，设置里可选；但没有显式选过时
-      // 仍走原来的玻璃主题 —— 默认选中会让外观页多一项，连带 12 个
-      // palette_width / appearance_page 的几何用例作废，留作单独一轮。
-      themePackId: prefs.getString(_themePackKey),
+        // 打包的「鲸盒·深海」铺在磁盘上、设置里可选；没显式选过时仍走原来的
+        // 玻璃主题（默认选中会让外观页多一项，连带一批几何用例作废）。
+        themePackId: prefs.getString(_themePackKey),
         loaded: true,
       );
     } catch (_) {
       // No preferences backend (tests): the default palette.
       state = state.copyWith(loaded: true);
     }
+    // 打包主题铺盘放到读取之后，且不 await：widget 测试没有 path_provider，
+    // 这一步不该拖慢（或吞掉）上面那段读数。
+    unawaited(seedBundledThemes());
   }
 
   /// 存在读完之后:启动后马上改的值不会被晚到的读取盖掉。
