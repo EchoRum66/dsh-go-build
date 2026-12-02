@@ -37,17 +37,13 @@ jobs:
           if [ -z "${RUN_ID:-}" ]; then
             RUN_ID=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
               "https://api.github.com/repos/${{ github.repository }}/actions/runs?per_page=30" \
-              | python3 -c "import sys,json;d=json.load(sys.stdin);
-runs=[r for r in d.get('workflow_runs',[]) if r['name']=='build-apk' and r['conclusion']=='success'];
-print(runs[0]['id'] if runs else '')")
+              | python3 -c "import sys,json;d=json.load(sys.stdin);runs=[r for r in d.get('workflow_runs',[]) if r['name']=='build-apk' and r['conclusion']=='success'];print(runs[0]['id'] if runs else '')")
           fi
           echo "run=$RUN_ID"
           [ -n "$RUN_ID" ] || { echo "没有成功的 build-apk"; exit 1; }
           ART=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
             "https://api.github.com/repos/${{ github.repository }}/actions/runs/$RUN_ID/artifacts" \
-            | python3 -c "import sys,json;d=json.load(sys.stdin);
-arts=[a for a in d.get('artifacts',[]) if a['name'].startswith('dsh-go-apk')];
-print(arts[0]['id'] if arts else '')")
+            | python3 -c "import sys,json;d=json.load(sys.stdin);arts=[a for a in d.get('artifacts',[]) if a['name'].startswith('dsh-go-apk')];print(arts[0]['id'] if arts else '')")
           echo "artifact=$ART"
           [ -n "$ART" ] || { echo "该 run 没有 apk 产物"; exit 1; }
           curl -sSL -H "Authorization: Bearer $GH_TOKEN" \
