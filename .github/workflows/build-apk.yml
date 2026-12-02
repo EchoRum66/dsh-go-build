@@ -91,8 +91,14 @@ jobs:
           # 下载物仍按脚本内 PIN 表的 sha256 校验。
           UBUNTU_MIRROR: https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release
         run: |
-          set -euo pipefail
-          bash runtime/build-runtime.sh "$ABI"
+          set -o pipefail
+          bash runtime/build-runtime.sh "$ABI" 2>&1 | tee "$RUNNER_TEMP/runtime-build.log" || {
+            # 失败时把最后几十行写进注解：Actions 日志要 token 才拿得到。
+            tail -60 "$RUNNER_TEMP/runtime-build.log" | sed -e 's/::/:/g' -e 's/%/%%/g' | while IFS= read -r line; do
+              echo "::error file=runtime/build-runtime.sh::${line}"
+            done
+            exit 1
+          }
           ls -lh "runtime/out/$ABI/assets/runtime/" || true
           df -h /
 
