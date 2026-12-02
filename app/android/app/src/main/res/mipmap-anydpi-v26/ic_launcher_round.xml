@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Adaptive launcher icon (API 26+): blue gradient background, raster glyph foreground
-     (mipmap-*/ic_launcher_foreground.png), vector silhouette for themed icons. -->
+<!-- Adaptive launcher icon (API 26+): the WhaleBox mark on its deep-sea background. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_launcher_background" />
+    <background android:drawable="@color/whale_icon_bg" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />
-    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
 </adaptive-icon>

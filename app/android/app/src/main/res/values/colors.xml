@@ -10,4 +10,6 @@
          frame uses. It isn't drawn behind an adaptive icon, and one step off the page wouldn't
          show if a system drew it anyway. -->
     <color name="launch_icon_ground">#FFEBF1FF</color>
+    <!-- 桌面图标底色（鲸盒图标 v2 的深海蓝），adaptive icon 的 background 层。 -->
+    <color name="whale_icon_bg">#FF0B1B29</color>
 </resources>
