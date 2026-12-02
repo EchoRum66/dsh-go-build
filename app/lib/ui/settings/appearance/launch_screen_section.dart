@@ -83,6 +83,8 @@ class _LaunchScreenSectionState extends ConsumerState<LaunchScreenSection> {
     final custom = ref.watch(customLaunchProvider).value;
     final on = custom != null && custom.on;
     final notifier = ref.read(customLaunchProvider.notifier);
+    // Stored but not in use (the default is): the custom phone switches back to it.
+    final stored = ref.watch(launchGalleryProvider).value?.items ?? const <CustomLaunch>[];
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -92,7 +94,9 @@ class _LaunchScreenSectionState extends ConsumerState<LaunchScreenSection> {
           busy: _busy,
           onDefault: () => unawaited(notifier.use(false)),
           onCustom: custom == null
-              ? () => unawaited(_choose())
+              ? stored.isEmpty
+                    ? () => unawaited(_choose())
+                    : () => unawaited(notifier.use(true))
               : !custom.on
               ? () => unawaited(notifier.use(true))
               : custom.fit == LaunchFit.fill

@@ -70,9 +70,10 @@ class CustomLaunchController extends AsyncNotifier<CustomLaunch?> {
   }
 
   /// The custom one in use (true) or the default (false); the file stays either way.
+  /// After the default was chosen, `true` switches back to the last stored one.
   Future<void> use(bool custom) async {
     final gallery = _gallery ?? const LaunchGallery();
-    final current = gallery.active ?? state.value;
+    final current = gallery.active ?? state.value ?? gallery.items.lastOrNull;
     if (current == null) return;
     final target = custom ? current.path : null;
     if (gallery.current == target) return;

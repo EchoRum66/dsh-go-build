@@ -209,9 +209,9 @@ void main() {
       expect(find.byKey(const ValueKey('launch-frame')), findsNothing);
       await tester.tap(find.bySemanticsLabel('取自图片'));
       await tester.pumpAndSettle();
-      final raw = (await SharedPreferences.getInstance()).getString(CustomLaunch.prefsKey)!;
-      expect(raw, contains('"fit":"center"'));
-      expect(raw, contains('"backdrop":"edge"'));
+      final saved = (await LaunchGallery.load()).active!;
+      expect(saved.fit, LaunchFit.center);
+      expect(saved.backdrop, LaunchBackdrop.edge);
       expect(selected(tester, '取自图片'), isTrue);
       handle.dispose();
     });
@@ -233,7 +233,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('launch-editor-done')));
       await tester.pumpAndSettle();
       expect(find.byType(LaunchEditorPage), findsNothing);
-      final stored = (await CustomLaunch.load())!;
+      final stored = (await LaunchGallery.load()).active!;
       expect(stored.alignX, greaterThan(0.3));
 
       // Tapping the active custom phone in fill mode also opens the editor; 复原 resets framing.
@@ -247,7 +247,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('launch-editor-done')));
       await tester.pumpAndSettle();
-      final reset = (await CustomLaunch.load())!;
+      final reset = (await LaunchGallery.load()).active!;
       expect((reset.zoom, reset.alignX, reset.alignY), (1.0, 0.0, 0.0));
     });
 
