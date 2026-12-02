@@ -256,11 +256,9 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           set -o pipefail
-          flutter test --no-pub --concurrency=4 --reporter github $(find test -name '*_test.dart' | sort | awk 'NR % 3 == ${{ matrix.shard }}') 2>&1 | tee "$RUNNER_TEMP/shard.log" || {
-            # One annotation per failing test, so the shard's failures can be read without the log.
-            grep -E '\[E\]$' "$RUNNER_TEMP/shard.log" | sed -e 's/::/:/g' -e 's/%/%%/g' | head -80 | while IFS= read -r line; do
-              echo "::error file=app/pubspec.yaml::${line}"
-            done
+          flutter test --no-pub --concurrency=4 --reporter github --file-reporter "json:$RUNNER_TEMP/shard.json" $(find test -name '*_test.dart' | sort | awk 'NR % 3 == ${{ matrix.shard }}') 2>&1 | tee "$RUNNER_TEMP/shard.log" || {
+            # One annotation per failing test: the checks API carries them, the log needs a token.
+            python3 tool/test_failures.py "$RUNNER_TEMP/shard.json"
             exit 1
           }
       - name: Keep golden diffs

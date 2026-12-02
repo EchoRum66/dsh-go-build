@@ -46,3 +46,9 @@ site/build/
 runtime/ohos/process/build/
 # NodeMobile, the runtime archive and addon sources: tooling/ios/prepare-engine.sh
 app/ios/Engine/
+
+# 真机检测的原始产物（APK、日志、UI dump）不入库；报告与截图保留。
+verify/*.apk
+verify/*.log
+verify/*.txt
+verify/*.xml
