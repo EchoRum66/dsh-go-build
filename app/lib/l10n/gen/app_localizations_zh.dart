@@ -20018,7 +20018,7 @@ class L10nZh extends L10n {
   String get shellEngineLogs => '引擎日志';
 
   @override
-  String get shellWelcomeMessage => '把 DeepSeek 智能体\n装进口袋';
+  String get shellWelcomeMessage => '原生界面 · 网页插件\n都在一个盒子里';
 
   @override
   String get shellGetStarted => '开始';
@@ -22481,7 +22481,7 @@ class L10nZh extends L10n {
   String get stateProviderTokenCountInvalid => '填写数字，如 128K';
 
   @override
-  String get appSlogan => '随时随刻，想go就Go！';
+  String get appSlogan => '鲸盒 · 你的口袋工作台';
 
   @override
   String get statePasteEmpty => '剪贴板中没有可粘贴的文本。';
