@@ -126,7 +126,12 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/28.2.13676358"
           export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
           ls "$ANDROID_NDK_HOME" | head -3
-          bash tooling/build-apk.sh --side --no-companion -f "$FLAVOR" -- --android-skip-build-dependency-validation
+          if ! bash tooling/build-apk.sh --side --no-companion -f "$FLAVOR" -- --android-skip-build-dependency-validation 2>&1 | tee "$RUNNER_TEMP/apk-build.log"; then
+            grep -iE "error|failed|exception|what went wrong|cannot|not found" "$RUNNER_TEMP/apk-build.log" | tail -10 | sed -e 's/::/:/g' -e 's/%/%%/g' | while IFS= read -r line; do
+              echo "::error file=tooling/build-apk.sh::${line}"
+            done
+            exit 1
+          fi
           ls -lh app/build/app/outputs/flutter-apk/
 
       - name: 收集产物
