@@ -1,8 +1,13 @@
-# 虚拟自测：在 arm64 runner 上起 arm64 模拟器，装 arm64 包（含 rootfs），启动、抓崩溃、截图
-# 只手动触发，不参与 push 流程
+# 虚拟自测（arm64）：arm64 runner 上起 arm64 模拟器，装 x86 runner 出的 arm64 包
+# 为什么不在这里构建：Flutter 不提供 linux-arm64 的 gen_snapshot，release AOT 出不了包。
+# 所以包从 build-apk 的最近一次成功 run 取，这里只负责装上去跑起来。
 name: emulator-smoke
 on:
   workflow_dispatch:
+    inputs:
+      artifact_run_id:
+        description: '取哪个 build-apk run 的产物（留空 = 最近一次成功的）'
+        required: false
 
 jobs:
   smoke:
@@ -11,60 +16,47 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - name: 释放磁盘空间
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost \
-                      /opt/hostedtoolcache/CodeQL 2>/dev/null || true
-          df -h /
-
       - name: Android SDK 组件
         run: |
           set -euo pipefail
           SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           SM="$(command -v sdkmanager || echo "$SDK/cmdline-tools/latest/bin/sdkmanager")"
           yes | "$SM" --licenses > /dev/null 2>&1 || true
-          "$SM" "platform-tools" "platforms;android-36" "build-tools;36.0.0" \
-                "cmake;3.22.1" "ndk;28.2.13676358" \
-                "system-images;android-35;google_apis;arm64-v8a"
+          "$SM" "platform-tools" "system-images;android-35;google_apis;arm64-v8a" "emulator"
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/emulator" >> "$GITHUB_PATH"
 
-      - name: Dart 依赖
-        working-directory: app
-        run: flutter pub get
-
-      - name: 构建 arm64 runtime
+      - name: 取最近一次成功的 arm64 包
         env:
-          COMPRESS: xz
-          UBUNTU_MIRROR: https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ inputs.artifact_run_id }}
         run: |
           set -euo pipefail
-          bash runtime/build-runtime.sh arm64-v8a
-          ls -lh runtime/out/arm64-v8a/assets/runtime/ || true
+          mkdir -p art
+          if [ -z "${RUN_ID:-}" ]; then
+            RUN_ID=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/runs?per_page=30" \
+              | python3 -c "import sys,json;d=json.load(sys.stdin);
+runs=[r for r in d.get('workflow_runs',[]) if r['name']=='build-apk' and r['conclusion']=='success'];
+print(runs[0]['id'] if runs else '')")
+          fi
+          echo "run=$RUN_ID"
+          [ -n "$RUN_ID" ] || { echo "没有成功的 build-apk"; exit 1; }
+          ART=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/runs/$RUN_ID/artifacts" \
+            | python3 -c "import sys,json;d=json.load(sys.stdin);
+arts=[a for a in d.get('artifacts',[]) if a['name'].startswith('dsh-go-apk')];
+print(arts[0]['id'] if arts else '')")
+          echo "artifact=$ART"
+          [ -n "$ART" ] || { echo "该 run 没有 apk 产物"; exit 1; }
+          curl -sSL -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$ART/zip" -o art/apk.zip
+          cd art && unzip -o -q apk.zip && ls -lh
+          find . -name '*.apk' -o -name '*.zip' | head
 
-      - name: 构建 arm64 APK
-        run: |
-          set -euo pipefail
-          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/28.2.13676358"
-          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
-          bash tooling/build-apk.sh --side --no-companion -f arm64 -- --android-skip-build-dependency-validation
-          ls -lh app/build/app/outputs/flutter-apk/
-
-      - name: 起模拟器并冒烟
+      - name: 起 arm64 模拟器并冒烟
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -74,43 +66,34 @@ jobs:
           emulator-options: -no-window -no-audio -no-snapshot -gpu swiftshader_indirect
           script: |
             set -x
-            APK=$(ls app/build/app/outputs/flutter-apk/*.apk | head -1)
+            APK=$(find art -name '*.apk' | head -1)
             echo "APK=$APK"
             adb install -r "$APK" || exit 1
             adb logcat -c
             adb shell monkey -p io.github.echorum66.whalebox.test \
               -c android.intent.category.LAUNCHER 1 || exit 1
-            # 首启会解包 rootfs，给它几分钟
-            for i in $(seq 1 30); do
-              sleep 10
-              if adb shell pidof io.github.echorum66.whalebox.test > /dev/null 2>&1; then
-                echo "process alive at $((i*10))s"
-              else
-                echo "process gone at $((i*10))s"
-                break
+            mkdir -p verify
+            # 首启解包 149MB rootfs：最多等 8 分钟，每 20 秒一枪截图
+            for i in $(seq 1 24); do
+              sleep 20
+              adb exec-out screencap -p > "verify/frame-$i.png" || true
+              if ! adb shell pidof io.github.echorum66.whalebox.test > /dev/null 2>&1; then
+                echo "process gone at $((i*20))s"; break
               fi
             done
-            mkdir -p verify
-            adb exec-out screencap -p > verify/01-launch.png || true
+            adb exec-out screencap -p > verify/final.png || true
             adb shell input keyevent KEYCODE_HOME || true
             sleep 3
-            adb exec-out screencap -p > verify/02-home.png || true
+            adb exec-out screencap -p > verify/home.png || true
             adb logcat -d > verify/logcat.txt || true
             echo "=== FATAL / ANR ==="
             grep -E "FATAL EXCEPTION|ANR in io.github.echorum66" verify/logcat.txt && exit 1 || echo "none"
-            echo "=== app lines ==="
-            grep -iE "whalebox|rootfs|proot" verify/logcat.txt | tail -40 || true
+            echo "=== app 相关 ==="
+            grep -iE "whalebox|rootfs|proot|鲸盒" verify/logcat.txt | tail -60 || true
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: emulator-verify
           path: verify/
-          if-no-files-found: warn
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: apk-arm64
-          path: app/build/app/outputs/flutter-apk/*.apk
           if-no-files-found: warn
