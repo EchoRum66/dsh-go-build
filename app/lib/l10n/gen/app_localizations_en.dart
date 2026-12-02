@@ -21133,7 +21133,7 @@ class L10nEn extends L10n {
   String get shellEngineLogs => 'Engine logs';
 
   @override
-  String get shellWelcomeMessage => 'The DeepSeek agent,\nin your pocket';
+  String get shellWelcomeMessage => 'Native UI · web plugins\nin one box';
 
   @override
   String get shellGetStarted => 'Start';
@@ -23769,7 +23769,7 @@ class L10nEn extends L10n {
   String get stateProviderTokenCountInvalid => 'Enter a number, like 128K';
 
   @override
-  String get appSlogan => 'Anytime, anywhere. Just Go!';
+  String get appSlogan => 'WhaleBox — your pocket workspace';
 
   @override
   String get statePasteEmpty => 'The clipboard has no text to paste.';
