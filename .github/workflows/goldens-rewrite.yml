@@ -72,9 +72,28 @@ jobs:
           sudo install -Dm644 ~/test-fonts/NotoColorEmoji.ttf /usr/share/fonts/noto/NotoColorEmoji.ttf
       - run: flutter pub get --enforce-lockfile
       - name: Rewrite goldens
+        id: rewrite
         # Rendering writes every golden even when an ordinary assertion fails; the diff still goes in.
         continue-on-error: true
-        run: flutter test --no-pub --update-goldens --concurrency=4
+        run: |
+          set -o pipefail
+          flutter test --no-pub --update-goldens --file-reporter "json:$RUNNER_TEMP/rewrite.json" --concurrency=4
+      - name: List the tests that still fail
+        if: always()
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GOLDEN_RESULT: ${{ steps.rewrite.outcome }}
+        run: |
+          python3 tool/test_failures.py --list "$RUNNER_TEMP/rewrite.json" > "$RUNNER_TEMP/failing.md" || true
+          cat "$RUNNER_TEMP/failing.md"
+          {
+            echo "render: ${GOLDEN_RESULT}"
+            echo
+            cat "$RUNNER_TEMP/failing.md"
+          } > "$RUNNER_TEMP/comment.md"
+          gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            -f body="$(cat "$RUNNER_TEMP/comment.md")" > /dev/null || true
       - name: Commit the changed goldens
         run: |
           git config user.name "goldens-bot"
@@ -85,4 +104,6 @@ jobs:
             exit 0
           fi
           git commit -m "test(golden): 按 CI 环境重录 golden"
+          # The branch may have moved while the goldens rendered; replay the commit on top of it.
+          git pull --rebase --autostash origin main
           git push

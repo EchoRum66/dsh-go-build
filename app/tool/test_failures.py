@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Print one GitHub annotation per failing test in a `flutter test --file-reporter json:` log.
+"""Summarise a `flutter test --file-reporter json:` log.
 
-The shard's failures are otherwise only in the job log, which a read-only token cannot fetch;
-annotations are readable through the checks API.
+Default: one GitHub annotation per failing test (the checks API carries them, the job log needs a
+token). `--list`: a Markdown list instead, for a commit comment.
 """
 
 import json
@@ -37,7 +37,14 @@ def failures(path):
 
 
 def main(argv):
-    names = failures(argv[1] if len(argv) > 1 else 'shard.json')
+    listing = '--list' in argv
+    args = [a for a in argv[1:] if not a.startswith('--')]
+    names = failures(args[0] if args else 'shard.json')
+    if listing:
+        print(f'{len(names)} failing tests')
+        for name in names:
+            print(f'- `{name}`')
+        return 0
     for name in names[:100]:
         print('::error::' + name.replace('%', '%%').replace('\r', ' ').replace('\n', ' '))
     print(f'::warning::{len(names)} failing tests in this shard')
