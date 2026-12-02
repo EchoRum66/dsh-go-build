@@ -4,6 +4,7 @@
 //
 //   flutter test --update-goldens test/settings/launch_screen_section_test.dart
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -94,12 +95,12 @@ void main() {
   tearDown(() => dir.deleteSync(recursive: true));
 
   Future<void> pump(WidgetTester tester, {CustomLaunch? stored, Brightness brightness = Brightness.light}) async {
+    // 存储改成多套（launch_gallery）：直接写新 key，不再依赖旧 launch_custom 的迁移。
     SharedPreferences.setMockInitialValues({
       if (stored != null)
-        CustomLaunch.prefsKey:
-            '{"kind":"${stored.kind.name}","path":"${stored.path}",'
-            '"width":${stored.width},"height":${stored.height},"fit":"${stored.fit.name}",'
-            '"backdrop":"${stored.backdrop.name}","on":${stored.on}${stored.edge == null ? '' : ',"edge":${stored.edge}'}}',
+        LaunchGallery.prefsKey:
+            '{"items":[${jsonEncode(stored.toJson())}],'
+            '"current":${stored.on ? jsonEncode(stored.path) : 'null'}}',
     });
     usePhoneSurface(tester);
     await tester.pumpWidget(
@@ -171,7 +172,7 @@ void main() {
       expect(find.text('更换图片或视频'), findsOneWidget);
       // Stored, in use.
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(CustomLaunch.prefsKey), contains('"on":true'));
+      expect(prefs.getString(LaunchGallery.prefsKey), contains('"on":true'));
       handle.dispose();
     });
 
