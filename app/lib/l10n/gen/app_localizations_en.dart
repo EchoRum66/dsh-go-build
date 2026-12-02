@@ -20654,6 +20654,15 @@ class L10nEn extends L10n {
   String get searchKwQuickPanel => 'swipe,left swipe,shortcuts,gesture,quick panel,quick access';
 
   @override
+  String get searchKwComposerStrip => 'status line,plugin strip,composer strip,capsules,above the composer';
+
+  @override
+  String get searchKwChatOverlay => 'overlay,plugin overlay,capsule row,floating,chat page';
+
+  @override
+  String get searchKwWallpaperChatOnly => 'wallpaper scope,wallpaper on chat only,backdrop,wallpaper';
+
+  @override
   String get selfUpdateTransport => 'Installation route';
 
   @override

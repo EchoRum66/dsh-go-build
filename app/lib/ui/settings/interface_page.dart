@@ -134,12 +134,14 @@ class InterfacePage extends ConsumerWidget {
             // 状态条与胶囊行回到输入框上方。
             SettingsSwitchTile(
               key: const ValueKey('composer-plugin-strip'),
+              spot: Spots.composerStrip,
               title: '${l10n.hubPlugins} · ${l10n.plugslotsSurfaceComposerStrip}',
               value: settings.composerStrip,
               onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setComposerStrip(v)),
             ),
             SettingsSwitchTile(
               key: const ValueKey('chat-plugin-overlay'),
+              spot: Spots.chatOverlay,
               title: l10n.seamsOverlay,
               subtitle: l10n.seamsOverlayNote,
               value: settings.chatOverlay,
@@ -148,6 +150,7 @@ class InterfacePage extends ConsumerWidget {
             // 壁纸只铺对话页：其余页面用页面本色，背景太花时用。
             SettingsSwitchTile(
               key: const ValueKey('wallpaper-chat-only'),
+              spot: Spots.wallpaperChatOnly,
               title: '${l10n.wallpaperTitle} · ${l10n.hubSettingsChat}',
               subtitle: l10n.wallpaperFooter,
               value: settings.wallpaperChatOnly,

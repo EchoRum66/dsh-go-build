@@ -36036,6 +36036,24 @@ abstract class L10n {
   /// **'左滑,快捷入口,手势,滑动,目录,自定义目录,快捷,常用入口'**
   String get searchKwQuickPanel;
 
+  /// No description provided for @searchKwComposerStrip.
+  ///
+  /// In zh, this message translates to:
+  /// **'状态条,插件状态条,输入框上方,胶囊,插件条'**
+  String get searchKwComposerStrip;
+
+  /// No description provided for @searchKwChatOverlay.
+  ///
+  /// In zh, this message translates to:
+  /// **'浮层,插件浮层,胶囊行,悬浮,对话页'**
+  String get searchKwChatOverlay;
+
+  /// No description provided for @searchKwWallpaperChatOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'壁纸范围,壁纸只铺对话页,背景,壁纸'**
+  String get searchKwWallpaperChatOnly;
+
   /// No description provided for @selfUpdateTransport.
   ///
   /// In zh, this message translates to:

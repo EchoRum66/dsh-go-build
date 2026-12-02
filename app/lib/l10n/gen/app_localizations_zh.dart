@@ -19590,6 +19590,15 @@ class L10nZh extends L10n {
   String get searchKwQuickPanel => '左滑,快捷入口,手势,滑动,目录,自定义目录,快捷,常用入口';
 
   @override
+  String get searchKwComposerStrip => '状态条,插件状态条,输入框上方,胶囊,插件条';
+
+  @override
+  String get searchKwChatOverlay => '浮层,插件浮层,胶囊行,悬浮,对话页';
+
+  @override
+  String get searchKwWallpaperChatOnly => '壁纸范围,壁纸只铺对话页,背景,壁纸';
+
+  @override
   String get selfUpdateTransport => '安装路线';
 
   @override

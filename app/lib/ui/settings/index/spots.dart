@@ -1033,6 +1033,25 @@ abstract final class Spots {
     title: (l) => l.hubInterfacePhoneLayout,
     keywords: (l) => l.searchKwWebPhoneLayout,
   );
+  // 插件条的两种旧入口与「壁纸只铺对话页」：设置页对话分组里的三行。
+  static final composerStrip = SettingSpot(
+    'composer-strip',
+    page: SettingsPageId.interface,
+    title: (l) => '${l.hubPlugins} · ${l.plugslotsSurfaceComposerStrip}',
+    keywords: (l) => l.searchKwComposerStrip,
+  );
+  static final chatOverlay = SettingSpot(
+    'chat-overlay',
+    page: SettingsPageId.interface,
+    title: (l) => l.seamsOverlay,
+    keywords: (l) => l.searchKwChatOverlay,
+  );
+  static final wallpaperChatOnly = SettingSpot(
+    'wallpaper-chat-only',
+    page: SettingsPageId.interface,
+    title: (l) => '${l.wallpaperTitle} · ${l.hubSettingsChat}',
+    keywords: (l) => l.searchKwWallpaperChatOnly,
+  );
   static final webCodingView = SettingSpot(
     'web-coding-view',
     page: SettingsPageId.interface,
@@ -1333,6 +1352,9 @@ final _rows = <SettingSpot>[
   Spots.webApp,
   Spots.openWeb,
   Spots.webPhoneLayout,
+  Spots.composerStrip,
+  Spots.chatOverlay,
+  Spots.wallpaperChatOnly,
   Spots.webCodingView,
   Spots.webCollapse,
   Spots.webBusySend,
