@@ -1,6 +1,9 @@
 name: Rewrite goldens
 
-# 涓€娆℃€х淮鎶ゅ伐浣滄祦锛氬湪 CI 鍚屾鐜锛坒lutter 3.47.7 + 鍚屼竴濂?Noto 瀛椾綋锛夐噷璺?# `flutter test --update-goldens`锛屾妸鍙樺寲鐨?PNG 鐩存帴鎻愪氦鍥?main銆?# 瑙﹀彂锛氭敼 `.github/goldens-trigger.txt`锛屾垨鍦?Actions 閲屾墜鍔?Run workflow銆?on:
+# Maintenance workflow: runs `flutter test --update-goldens` in the same environment as CI
+# (flutter 3.47.7, the same Noto fonts) and pushes the changed PNGs back to main.
+# Trigger: touch .github/goldens-trigger.txt, or run it from the Actions tab.
+on:
   push:
     paths:
       - '.github/goldens-trigger.txt'
@@ -39,7 +42,6 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      # Same font inputs as ci.yml and goldens.yml; different glyph builds draw different goldens.
       - name: Restore golden fonts
         id: fonts
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -70,19 +72,18 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - name: Rewrite goldens
         id: rewrite
-        # Rendering writes every golden even when an ordinary assertion fails; the diff still goes in.
+        # Rendering writes every golden even when an ordinary assertion fails.
         continue-on-error: true
         run: |
           set -o pipefail
           flutter test --no-pub --update-goldens --file-reporter "json:$RUNNER_TEMP/rewrite.json" --concurrency=4
       - name: List the tests that still fail
         if: always()
-        working-directory: app
         env:
           GH_TOKEN: ${{ github.token }}
           GOLDEN_RESULT: ${{ steps.rewrite.outcome }}
         run: |
-          python3 tool/flutter_failures.py --list "$RUNNER_TEMP/rewrite.json" > "$RUNNER_TEMP/failing.md" || true
+          python3 tool/test_failures.py --list "$RUNNER_TEMP/rewrite.json" > "$RUNNER_TEMP/failing.md" || true
           cat "$RUNNER_TEMP/failing.md"
           {
             echo "render: ${GOLDEN_RESULT}"
@@ -100,8 +101,6 @@ jobs:
             echo "No golden changed."
             exit 0
           fi
-          git commit -m "test(golden): 鎸?CI 鐜閲嶅綍 golden"
-          # The branch may have moved while the goldens rendered; replay the commit on top of it.
+          git commit -m "test(golden): rerender on the CI fonts and flutter"
           git pull --rebase --autostash origin main
           git push
-
