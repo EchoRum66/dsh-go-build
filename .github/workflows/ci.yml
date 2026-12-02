@@ -97,7 +97,13 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install -q Pillow==13.0.0 numpy==2.4.0
           for dir in tooling runtime/tests app/tool; do
-            "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s "$dir" -p 'test_*.py'
+            log="$RUNNER_TEMP/$(echo "$dir" | tr '/' '-').log"
+            if ! "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s "$dir" -p 'test_*.py' > "$log" 2>&1; then
+              tail -25 "$log" | sed -e 's/::/:/g' -e 's/%/%%/g' | while IFS= read -r line; do
+                echo "::error file=$dir::${line}"
+              done
+              exit 1
+            fi
           done
       - name: OHOS gate runner contract
         run: python3 tooling/ohos/tests/run-gates.test.py
