@@ -1,9 +1,6 @@
 name: Rewrite goldens
 
-# 一次性维护工作流：在 CI 同款环境（flutter 3.47.7 + 同一套 Noto 字体）里跑
-# `flutter test --update-goldens`，把变化的 PNG 直接提交回 main。
-# 触发：改 `.github/goldens-trigger.txt`，或在 Actions 里手动 Run workflow。
-on:
+# 涓€娆℃€х淮鎶ゅ伐浣滄祦锛氬湪 CI 鍚屾鐜锛坒lutter 3.47.7 + 鍚屼竴濂?Noto 瀛椾綋锛夐噷璺?# `flutter test --update-goldens`锛屾妸鍙樺寲鐨?PNG 鐩存帴鎻愪氦鍥?main銆?# 瑙﹀彂锛氭敼 `.github/goldens-trigger.txt`锛屾垨鍦?Actions 閲屾墜鍔?Run workflow銆?on:
   push:
     paths:
       - '.github/goldens-trigger.txt'
@@ -85,7 +82,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GOLDEN_RESULT: ${{ steps.rewrite.outcome }}
         run: |
-          python3 tool/test_failures.py --list "$RUNNER_TEMP/rewrite.json" > "$RUNNER_TEMP/failing.md" || true
+          python3 tool/flutter_failures.py --list "$RUNNER_TEMP/rewrite.json" > "$RUNNER_TEMP/failing.md" || true
           cat "$RUNNER_TEMP/failing.md"
           {
             echo "render: ${GOLDEN_RESULT}"
@@ -103,7 +100,8 @@ jobs:
             echo "No golden changed."
             exit 0
           fi
-          git commit -m "test(golden): 按 CI 环境重录 golden"
+          git commit -m "test(golden): 鎸?CI 鐜閲嶅綍 golden"
           # The branch may have moved while the goldens rendered; replay the commit on top of it.
           git pull --rebase --autostash origin main
           git push
+

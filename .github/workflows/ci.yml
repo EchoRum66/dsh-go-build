@@ -97,7 +97,13 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install -q Pillow==13.0.0 numpy==2.4.0
           for dir in tooling runtime/tests app/tool; do
-            "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s "$dir" -p 'test_*.py'
+            log="$RUNNER_TEMP/$(echo "$dir" | tr '/' '-').log"
+            if ! "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s "$dir" -p 'test_*.py' > "$log" 2>&1; then
+              tail -40 "$log" | sed -e 's/::/:/g' -e 's/%/%%/g' | while IFS= read -r line; do
+                echo "::error file=$dir::${line}"
+              done
+              exit 1
+            fi
           done
       - name: OHOS gate runner contract
         run: python3 tooling/ohos/tests/run-gates.test.py
@@ -135,8 +141,7 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - name: Analyze, and generated localization matches its source
         run: |
-          # info 不致命（口径：error 清零，info / warning 可以留）。
-          flutter analyze --no-pub --no-fatal-infos
+          # info 涓嶈嚧鍛斤紙鍙ｅ緞锛歟rror 娓呴浂锛宨nfo / warning 鍙互鐣欙級銆?          flutter analyze --no-pub --no-fatal-infos
           python3 tool/l10n_merge.py
           git diff --exit-code -- lib/l10n
       # Her stage's own contracts: render budget, the float window (stage.js run against
@@ -258,7 +263,7 @@ jobs:
           set -o pipefail
           flutter test --no-pub --concurrency=4 --reporter github --file-reporter "json:$RUNNER_TEMP/shard.json" $(find test -name '*_test.dart' | sort | awk 'NR % 3 == ${{ matrix.shard }}') 2>&1 | tee "$RUNNER_TEMP/shard.log" || {
             # One annotation per failing test: the checks API carries them, the log needs a token.
-            python3 tool/test_failures.py "$RUNNER_TEMP/shard.json"
+            python3 tool/flutter_failures.py "$RUNNER_TEMP/shard.json"
             exit 1
           }
       - name: Keep golden diffs
@@ -464,8 +469,7 @@ jobs:
     name: Android JVM
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    # 历史遗留的红色（交接里标注不看这一条）：照常跑，红了不拖垮整个 run。
-    continue-on-error: true
+    # 鍘嗗彶閬楃暀鐨勭孩鑹诧紙浜ゆ帴閲屾爣娉ㄤ笉鐪嬭繖涓€鏉★級锛氱収甯歌窇锛岀孩浜嗕笉鎷栧灝鏁翠釜 run銆?    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -513,9 +517,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      # Android JVM 的单元测试是本仓库历史遗留的红色（交接记录里明说不看这一条）：
-      # 它失败不挡门禁，但仍然照常跑、照常显示，方便有人去修。取消则算失败。
-      - if: >-
+      # Android JVM 鐨勫崟鍏冩祴璇曟槸鏈粨搴撳巻鍙查仐鐣欑殑绾㈣壊锛堜氦鎺ヨ褰曢噷鏄庤涓嶇湅杩欎竴鏉★級锛?      # 瀹冨け璐ヤ笉鎸￠棬绂侊紝浣嗕粛鐒剁収甯歌窇銆佺収甯告樉绀猴紝鏂逛究鏈変汉鍘讳慨銆傚彇娑堝垯绠楀け璐ャ€?      - if: >-
           needs.changes.result != 'success' ||
           needs.checks.result != 'success' ||
           (needs.analyze.result != 'success' && needs.analyze.result != 'skipped') ||
@@ -527,3 +529,4 @@ jobs:
           needs.android.result == 'cancelled' ||
           (github.event_name == 'pull_request' && needs.changes.outputs.ios_runtime == 'true' && needs['ios-runtime'].result != 'success')
         run: exit 1
+
