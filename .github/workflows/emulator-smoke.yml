@@ -15,11 +15,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 装 cmdline-tools（arm64 runner 无预装）
+        run: |
+          set -euo pipefail
+          export SDK="$HOME/android-sdk"
+          mkdir -p "$SDK/cmdline-tools"
+          curl -sSL -o /tmp/clt.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q /tmp/clt.zip -d /tmp/clt
+          rm -rf "$SDK/cmdline-tools/latest"
+          mv /tmp/clt/cmdline-tools "$SDK/cmdline-tools/latest"
+
       - name: Android SDK 组件
         run: |
           set -euo pipefail
-          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          SM="$(command -v sdkmanager || echo "$SDK/cmdline-tools/latest/bin/sdkmanager")"
+          export SDK="$HOME/android-sdk"
+          SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SM" --licenses > /dev/null 2>&1 || true
           "$SM" "platform-tools" "system-images;android-35;google_apis;arm64-v8a" "emulator"
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
